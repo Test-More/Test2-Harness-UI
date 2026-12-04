@@ -1,367 +1,66 @@
+# Test origin: AI
 use Test2::V0;
-use Test2::IPC;
-use Test2::Tools::QuickDB;
+use lib 't/lib';
 
-use Storable qw/dclone/;
+use Test2::Harness::UI::UUID qw/uuid_legacy_bin uuid_legacy_string uuid_lookup/;
+use Test2::Harness::UI::Test qw/do_for_all_dbs db_config/;
 
-BEGIN { $ENV{T2_HARNESS_UI_ENV} = 'dev' };
-use Test2::Harness::UI::UUID qw/ uuid_inflate uuid_deflate gen_uuid uuid_mass_inflate uuid_mass_deflate looks_like_uuid_36_or_16 /;
-use Test2::Harness::UI::Util qw/dbd_driver qdb_driver share_file/;
-use Test2::Util qw/pkg_to_file/;
+# MySQL's documented example: uuid_to_bin('6ccd780c-baba-1026-9564-5b8c656024db', true).
+my $OLD = '6ccd780c-baba-1026-9564-5b8c656024db';
+my $BIN = pack('H*', '1026baba6ccd780c95645b8c656024db');
+my $NOW = '1026baba-6ccd-780c-9564-5b8c656024db';           # how the stored bytes read now
 
-imported_ok qw/ uuid_inflate uuid_deflate gen_uuid uuid_mass_inflate uuid_mass_deflate looks_like_uuid_36_or_16 /;
+is(uuid_legacy_bin($OLD),    $BIN, "uuid_legacy_bin() matches uuid_to_bin(\$id, true)");
+is(uuid_legacy_bin(uc $OLD), $BIN, "in either case");
+is(uuid_legacy_string($BIN), $OLD, "uuid_legacy_string() reverses it");
+like(dies { uuid_legacy_bin('nope') }, qr/'nope' is not a UUID/,      "A non-UUID croaks");
+like(dies { uuid_legacy_string('x') }, qr/A stored UUID is 16 bytes/, "Bytes of the wrong length croak");
 
-ok(my $uuid = gen_uuid, "Got a uuid");
-isa_ok($uuid, ['Test2::Harness::UI::UUID'], "Constructed as an object");
-is("$uuid", $uuid->{string}, "Stringified the uuid");
-
-is(uuid_inflate($uuid->{binary})->string, $uuid->{string}, "Round trip string -> binary -> string");
-is(uuid_inflate($uuid->{string})->binary, $uuid->{binary}, "Round trip binary -> string -> binary");
-
-subtest undef => sub {
-    is(uuid_inflate('x'),   undef, "Invalid uuid");
-    is(uuid_inflate('1'),   undef, "Invalid uuid");
-    is(uuid_inflate(0),     undef, "Invalid uuid");
-    is(uuid_inflate(''),    undef, "Invalid uuid");
-    is(uuid_inflate(undef), undef, "Invalid uuid");
-
-    is(uuid_deflate('x'),   undef, "Invalid uuid");
-    is(uuid_deflate('1'),   undef, "Invalid uuid");
-    is(uuid_deflate(0),     undef, "Invalid uuid");
-    is(uuid_deflate(''),    undef, "Invalid uuid");
-    is(uuid_deflate(undef), undef, "Invalid uuid");
-};
-
-sub as_hex {
-    my ($val) = @_;
-    return uc(join "" => map {sprintf("%02X", ord($_))} split //, $val);
+for my $id (
+    map {
+        sprintf('%08x-%04x-%04x-%04x-%012x', map { int rand(2**16) } 1 .. 5)
+    } 1 .. 20
+    )
+{
+    is(uuid_legacy_string(uuid_legacy_bin($id)), $id, "round trip $id");
 }
 
-my @pids;
-for my $schema_name (qw/MySQL PostgreSQL/) {
-    my $pid = fork;
-    if ($pid) {
-        push @pids => $pid;
-        next;
+my %rows = ($NOW => 'row');
+my @asked;
+my $finder = sub { push @asked => $_[0]; $rows{$_[0]} };
+
+is(uuid_lookup($NOW, 0, $finder), 'row', "uuid_lookup() finds a current id");
+is(uuid_lookup($OLD, 0, $finder), undef, "an old id misses with legacy lookup off");
+@asked = ();
+is(uuid_lookup($OLD, 1, $finder), 'row',        "and is found with it on");
+is(\@asked,                       [$OLD, $NOW], "trying the id as given first");
+@asked = ();
+is(uuid_lookup('a-name', 1, $finder), undef,      "A name is not retried");
+is(\@asked,                           ['a-name'], "it was tried once");
+
+do_for_all_dbs {
+    my ($db, $set) = @_;
+
+    my $config = db_config($db);
+    require Test2::Harness::UI::ORM;
+    Test2::Harness::UI::ORM->build_schema(credentials => {dsn => $config->dbi_dsn, user => $config->dbi_user, pass => $config->dbi_pass});
+    my $orm = $config->orm;
+
+    is($config->legacy_uuid_lookup, $set->{family} =~ m/^(?:MySQL|MariaDB)$/ ? 1 : 0, "legacy_uuid_lookup defaults by database");
+
+    if ($set->{family} eq 'MySQL') {
+        my ($bin) = $orm->connection->dbh->selectrow_array('SELECT uuid_to_bin(?, true)', undef, $OLD);
+        is($bin, $BIN, "The server's uuid_to_bin(\$id, true) agrees");
     }
 
-    subtest "$schema_name Search and Find" => sub {
-        my $driver = qdb_driver($schema_name);
-        skipall_unless_can_db(driver => $driver);
-        require DBIx::QuickDB;
-        require Test2::Harness::UI::Config;
-
-        require(pkg_to_file("Test2::Harness::UI::Schema::${schema_name}"));
-
-        my $db  = DBIx::QuickDB->build_db("harness_ui" => {driver => qdb_driver($schema_name), dbd_driver => dbd_driver($schema_name)});
-        my $dbh = $db->connect('quickdb', AutoCommit => 1, RaiseError => 1);
-
-        $dbh->do('CREATE DATABASE harness_ui') or die "Could not create db " . $dbh->errstr;
-        $db->load_sql(harness_ui => share_file("schema/${schema_name}.sql"));
-
-        my $dsn = $db->connect_string('harness_ui');
-
-        $ENV{HARNESS_UI_DSN} = $dsn;
-        my $config = Test2::Harness::UI::Config->new(
-            dbi_dsn     => $dsn,
-            dbi_user    => '',
-            dbi_pass    => '',
-            single_user => 1,
-            show_user   => 1,
-            email       => 'exodist7@gmail.com',
-        );
-
-        my $schema  = $config->schema;
-        my $user_rs = $schema->resultset('User');
-
-        my $user_id = gen_uuid();
-        my $user    = $user_rs->create({username => 'root', password => 'root', realname => 'root', user_id => $user_id});
-        ok($user, "Created user");
-
-        my $u1 = $user_rs->search({user_id => $user_id})->first;
-        is($u1->user_id, $user_id->string, "Found user using search");
-
-        my $u2 = $user_rs->find({user_id => $user_id});
-        is($u2->user_id, $user_id->string, "Found user using find");
-
-        my $u3 = $user_rs->find_or_create({user_id => $user_id, username => 'root'});
-        is($u3->user_id, $user_id->string, "Found user using find_or_create");
-
-        my $user_id2 = gen_uuid();
-        my $u4       = $user_rs->find_or_create({user_id => $user_id2, username => 'foo'});
-        is($u4->user_id, $user_id2->string, "Created using find_or_create");
-
-        return unless $schema_name =~ m/mysql/i;
-
-        my $sth = $dbh->prepare('SELECT @@version');
-        $sth->execute();
-        my $out = $sth->fetchall_arrayref;
-
-        # uuid_to_bin() is MySQL 8.0+ only, not available in MariaDB
-        return if $out->[0]->[0] =~ m/mariadb/i;
-        return unless $out->[0]->[0] =~ m/^(\d+)/;
-        return unless int($1) >= 8;
-
-        $sth = $dbh->prepare("SELECT uuid_to_bin(?, true) AS bin");
-        $sth->execute($user_id->{string});
-        $out = $sth->fetchall_arrayref;
-        is($out->[0]->[0], $user_id->{binary}, "We use the same format as uuid_to_bin(..., true) (binary form)");
-        is(as_hex($out->[0]->[0]), as_hex($user_id->{binary}), "We use the same format as uuid_to_bin(..., true) (human form)");
-    };
-
-    exit 0;
-}
-
-waitpid($_, 0) for @pids;
-
-subtest mysql => sub {
-    local $Test2::Harness::UI::Schema::LOADED = 'MySQL';
-
-    my $bin = uuid_deflate($uuid);
-    ok($bin !~ m/^[[:ascii:]]+$/s, "Looks Binary");
-    is(length($bin), 16, "16 bytes long");
-
-    ok(looks_like_uuid_36_or_16($bin),                "Looks like a 16 byte uuid");
-    ok(looks_like_uuid_36_or_16("$uuid"),             "Looks like a 36 byte uuid");
-    ok(!looks_like_uuid_36_or_16("abdghtyaslkguicd"), "16 length, but not a uuid");
-
-    is(uuid_inflate($bin), $uuid, "Inflated from binary");
-
-    is(uuid_inflate(uuid_deflate($uuid)), $uuid, "Round trip 1");
-    is(uuid_deflate(uuid_inflate($bin)),  $bin,  "Round trip 1");
-
-    my $uuid1 = gen_uuid;
-    my $uuid2 = gen_uuid;
-
-    my $raw = {
-        foo_id  => $uuid1->string,
-        foo_key => $uuid1->string,
-        owner   => $uuid1->string,
-        foo     => $uuid1->string,    # Should not convert
-
-        bar => "asdfghjkaloertyuiaslxuertm6uaoq23vbg",
-        bat => ['a' x 16],
-        ban => ['a' x 36],
-
-        boo => [
-            [$uuid],
-            {foo_id => $uuid},
-        ],
-
-        baz => {
-            a     => $uuid->string,    # Should not convert
-            a_id  => $uuid->string,
-            a_key => $uuid->string,
-            owner => $uuid->string,
-
-            b => [$uuid->string, $uuid1->string, $uuid2->string],
-            c => [$uuid->binary, $uuid1->binary, $uuid1->binary],
-            d => [$uuid,         $uuid1,         $uuid2],
-
-            e => {
-                a_id  => $uuid,
-                b_key => $uuid->binary,
-                owner => $uuid1->binary
-            },
-        },
-    };
-
-    my $deflated = {
-        foo_id  => $uuid1->binary,
-        foo_key => $uuid1->binary,
-        owner   => $uuid1->binary,
-        foo     => $uuid1->string,    # Should not convert
-
-        bar => "asdfghjkaloertyuiaslxuertm6uaoq23vbg",
-        bat => ['a' x 16],
-        ban => ['a' x 36],
-
-        boo => [
-            [$uuid->binary],
-            {foo_id => $uuid->binary},
-        ],
-
-        baz => {
-            a     => $uuid->string,    # Should not convert
-            a_id  => $uuid->binary,
-            a_key => $uuid->binary,
-            owner => $uuid->binary,
-
-            b => [$uuid->binary, $uuid1->binary, $uuid2->binary],
-            c => [$uuid->binary, $uuid1->binary, $uuid1->binary],
-            d => [$uuid->binary, $uuid1->binary, $uuid2->binary],
-
-            e => {
-                a_id  => $uuid->binary,
-                b_key => $uuid->binary,
-                owner => $uuid1->binary,
-            },
-        },
-    };
-
-    my $inflated = {
-        foo_id  => $uuid1,
-        foo_key => $uuid1,
-        owner   => $uuid1,
-        foo     => $uuid1->string,    # Should not convert
-
-        bar => "asdfghjkaloertyuiaslxuertm6uaoq23vbg",
-        bat => ['a' x 16],
-        ban => ['a' x 36],
-
-        boo => [
-            [$uuid],
-            {foo_id => $uuid},
-        ],
-
-        baz => {
-            a     => $uuid->string,    # Should not convert
-            a_id  => $uuid,
-            a_key => $uuid,
-            owner => $uuid,
-
-            b => [$uuid, $uuid1, $uuid2],
-            c => [$uuid, $uuid1, $uuid1],
-            d => [$uuid, $uuid1, $uuid2],
-
-            e => {
-                a_id  => $uuid,
-                b_key => $uuid,
-                owner => $uuid1,
-            },
-        },
-    };
-
-    is(uuid_mass_inflate(dclone($raw)), $inflated, "Inflate went well");
-    is(uuid_mass_deflate(dclone($raw)), $deflated, "Deflate went well");
-
-    is(uuid_mass_inflate(dclone($inflated)), $inflated, "Inflate to Inflate went well");
-    is(uuid_mass_deflate(dclone($deflated)), $deflated, "Deflate to Deflate went well");
-
-    is(uuid_mass_inflate(dclone($deflated)), $inflated, "Deflate to Inflate went well");
-    is(uuid_mass_deflate(dclone($inflated)), $deflated, "Inflate to Deflate went well");
-};
-
-subtest not_mysql => sub {
-    local $Test2::Harness::UI::Schema::LOADED = 'Other';
-
-    is(uuid_deflate($uuid), $uuid->{string}, "Deflate to string");
-
-    ok(looks_like_uuid_36_or_16("$uuid"),             "Looks like a 36 byte uuid");
-    ok(!looks_like_uuid_36_or_16("abdghtyaslkguicd"), "16 length, but not a uuid");
-
-    is(uuid_inflate(uuid_deflate($uuid)), $uuid, "Round trip 1");
-
-    my $uuid1 = gen_uuid;
-    my $uuid2 = gen_uuid;
-
-    my $raw = {
-        foo_id  => $uuid1->string,
-        foo_key => $uuid1->string,
-        owner   => $uuid1->string,
-        foo     => $uuid1->string,    # Should not convert
-
-        bar => "asdfghjkaloertyuiaslxuertm6uaoq23vbg",
-        bat => ['a' x 16],
-        ban => ['a' x 36],
-
-        boo => [
-            [$uuid],
-            {foo_id => $uuid},
-        ],
-
-        baz => {
-            a     => $uuid->string,    # Should not convert
-            a_id  => $uuid->string,
-            a_key => $uuid->string,
-            owner => $uuid->string,
-
-            b => [$uuid->string, $uuid1->string, $uuid2->string],
-            c => [$uuid->binary, $uuid1->binary, $uuid1->binary],
-            d => [$uuid,         $uuid1,         $uuid2],
-
-            e => {
-                a_id  => $uuid,
-                b_key => $uuid->binary,
-                owner => $uuid1->binary
-            },
-        },
-    };
-
-    my $deflated = {
-        foo_id  => $uuid1->string,
-        foo_key => $uuid1->string,
-        owner   => $uuid1->string,
-        foo     => $uuid1->string,    # Should not convert
-
-        bar => "asdfghjkaloertyuiaslxuertm6uaoq23vbg",
-        bat => ['a' x 16],
-        ban => ['a' x 36],
-
-        boo => [
-            [$uuid->string],
-            {foo_id => $uuid->string},
-        ],
-
-        baz => {
-            a     => $uuid->string,    # Should not convert
-            a_id  => $uuid->string,
-            a_key => $uuid->string,
-            owner => $uuid->string,
-
-            b => [$uuid->string, $uuid1->string, $uuid2->string],
-            c => [$uuid->string, $uuid1->string, $uuid1->string],
-            d => [$uuid->string, $uuid1->string, $uuid2->string],
-
-            e => {
-                a_id  => $uuid->string,
-                b_key => $uuid->string,
-                owner => $uuid1->string,
-            },
-        },
-    };
-
-    my $inflated = {
-        foo_id  => $uuid1,
-        foo_key => $uuid1,
-        owner   => $uuid1,
-        foo     => $uuid1->string,    # Should not convert
-
-        bar => "asdfghjkaloertyuiaslxuertm6uaoq23vbg",
-        bat => ['a' x 16],
-        ban => ['a' x 36],
-
-        boo => [
-            [$uuid],
-            {foo_id => $uuid},
-        ],
-
-        baz => {
-            a     => $uuid->string,    # Should not convert
-            a_id  => $uuid,
-            a_key => $uuid,
-            owner => $uuid,
-
-            b => [$uuid, $uuid1, $uuid2],
-            c => [$uuid, $uuid1, $uuid1],
-            d => [$uuid, $uuid1, $uuid2],
-
-            e => {
-                a_id  => $uuid,
-                b_key => $uuid,
-                owner => $uuid1,
-            },
-        },
-    };
-
-    is(uuid_mass_inflate(dclone($raw)), $inflated, "Inflate went well");
-    is(uuid_mass_deflate(dclone($raw)), $deflated, "Deflate went well");
-
-    is(uuid_mass_inflate(dclone($inflated)), $inflated, "Inflate to Inflate went well");
-    is(uuid_mass_deflate(dclone($deflated)), $deflated, "Deflate to Deflate went well");
-
-    is(uuid_mass_inflate(dclone($deflated)), $inflated, "Deflate to Inflate went well");
-    is(uuid_mass_deflate(dclone($inflated)), $deflated, "Inflate to Deflate went well");
+    # An old install stored a user under the legacy bytes of $OLD.
+    my $user = $orm->insert(users => {user_id => $NOW, username => 'old'});
+    is(uuid_lookup($OLD, 1, sub { $orm->find(users => $_[0]) })->field('username'), 'old', "An old id finds the row");
+    is(uuid_lookup($OLD, 0, sub { $orm->find(users => $_[0]) }),                    undef, "unless legacy lookup is off");
+
+    my $run_project = $orm->insert(projects => {name   => 'p'});
+    my $run         = $orm->insert(runs     => {run_id => $NOW, user_id => $NOW, project_id => $run_project->field('project_id'), status => 'complete'});
+    is($orm->vague_run_search(source => $OLD, legacy_uuid_lookup => 1)->field('run_id'), $NOW, "vague_run_search() takes an old run id");
 };
 
 done_testing;

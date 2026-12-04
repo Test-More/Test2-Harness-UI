@@ -611,3 +611,75 @@ Rules out: database-specific status order.
     Test2-Plugin-UUID before Test2-Harness. Test2-Harness keeps Data::UUID as
     a prerequisite until the new UI is released, since the released UI calls
     `UG()`.
+
+---
+
+## 2026-12-04 — run list filters
+
+**Ruling: the run lists (all runs, a project's, a user's) get a filter bar
+with four type-ahead multi-selects, user, project, machine, and branch, and
+two dates, from and to. An empty selector means any value. Machine is the run
+field `sys`, matched on `raw` (the full hostname) and shown by `details` (the
+short name), and branch is the run field `git`, matched on `raw`. The values
+the plugins write when they find nothing (`system info`, `HEAD`) are never
+offered. Dates are days in the viewer's zone, sent as `tz_offset` as project
+stats does, the end date is inclusive, and either date works alone. Every
+filter is in the query string, and changing one goes to the newest page.**
+
+Design:
+
+- A project or user page has its own name in that selector.
+- Clicking an empty selector offers up to 20 values from the newest 500 runs,
+  newest first. Typing asks `/filter/options/:kind?q=` for up to 20 matches:
+  user and project names anywhere in the name, ignoring case, machines and
+  branches at the start of `raw`.
+- The server side is a generic run field filter (name, raw in a list), used
+  only for machine and branch.
+- Dates become `run_ord` bounds through two lookups on `runs.added` (the first
+  run added on or after the start of the from day, the last added before the
+  end of the to day), and the list pages by `run_ord` as before.
+- The widgets are the shipped jQuery UI autocomplete and a small chip widget,
+  with no new dependencies.
+- Optional upgrade SQL (`share/schema/changes/run_field_filter_indexes/`)
+  adds a `run_fields (name, raw)` index (`raw(191)` on MySQL and MariaDB) and a
+  `runs (user_id, run_ord)` index, to apply only if the bench kit's
+  measurement shows the need.
+
+Implementation: the PostgreSQL index is partial (`WHERE name IN ('sys',
+'git')`), since a btree entry cannot hold a long `raw` of another field. That
+was the implementer's choice, which the owner then adopted (below).
+
+Added the same day, after review:
+
+- The bar collects changes. An Apply button shows once anything changed and
+  applies them with one reload. Enter in an empty selector or a date box also
+  applies. Dates no longer reload on their own.
+- While a machine or branch filter is set, each poll checks the newest 50
+  matching runs at or below the cursor again, so a run whose `sys` or `git`
+  field arrived late shows within one poll. The browser updates rows by id,
+  so nothing is shown twice.
+- The PostgreSQL index is `(name, raw text_pattern_ops) WHERE name IN ('sys',
+  'git')`, so the prefix search uses it under any collation.
+- Branch suggestions and searches leave out values of exactly 40 or 64 hex
+  digits (shas). The server reads three times the limit to still offer up to
+  20. A sha in the URL still filters.
+- In a selector, Enter with typed text picks the exact match, or else the
+  first suggestion. Tab never picks, and the first suggestion is not
+  highlighted on its own (the autocomplete's `autoFocus` stays off).
+- The exact match ignores case, but an exact-case match wins when both
+  exist: `bob` picks `Bob`, and with both `bob` and `Bob` it picks `bob`.
+- Apply resolves text typed but not picked in a selector by the same rule,
+  fetching the suggestions for that text. If nothing matches, Apply stops, does
+  not reload, and the box says "No match for '<text>'". Typed text is never
+  dropped silently.
+- If the suggestions cannot be fetched (a network error or a 400), the box
+  says "Could not check '<text>', try again". If every match is already a
+  chip, it says "'<text>' is already selected". The PostgreSQL machine and
+  branch search stays case-sensitive.
+
+Rules out: a commit or sha filter (the owner dropped it), new JavaScript
+dependencies, and these indexes in the default schema before the
+measurement.
+
+Revisit if: the measurement shows the filter queries are slow, or the date
+bounds prove wrong on an install whose runs are added out of `run_ord` order.

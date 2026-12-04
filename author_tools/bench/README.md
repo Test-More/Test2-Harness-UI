@@ -121,6 +121,20 @@ index instead of `event_job`, or scanning `job_fields` for the long `IN` list.
 `share/schema/changes/event_poll_indexes/` holds optional indexes for the
 event queries, to apply only if these measurements show the problem.
 
+The index candidates also include the run list filter queries. The kit
+takes the newest machine (run field `sys`) and branch (`git`) among the
+newest 500 runs, and the picked user, and measures the newest page of runs
+for each. It also measures the type-ahead searches, the suggestions read from
+the newest 500 runs, and the two `added` lookups that turn a date filter into
+`run_ord` bounds. Watch the machine and branch plans
+for MySQL reading every `sys` or `git` row through `run_fields_name`, and the
+user plan for a filesort over all of the user's runs.
+`share/schema/changes/run_field_filter_indexes/` holds optional
+`run_fields (name, raw(191))` and `runs (user_id, run_ord)` indexes, to apply
+only if these measurements show the need. On PostgreSQL the first is
+`(name, raw text_pattern_ops)` for `sys` and `git` only, so the prefix search
+uses it under any collation.
+
 The write paths are the import of each log, the sync of each `large` run
 (`sync export`, writing the run to a JSONL file, and `sync import`, loading
 that file into the second scratch database), and the sweep of all runs.

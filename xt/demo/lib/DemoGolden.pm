@@ -448,6 +448,12 @@ sub walk_global {
     $self->live('/stream/root', tag => '(by name)');
     $self->live("/stream/$user_id");
     $self->request('/resources/data/global');
+
+    # The run list filter bar's suggestions, and a search for each kind.
+    for my $kind (qw/user project machine branch/) {
+        $self->request("/filter/options/$kind");
+        $self->request("/filter/options/$kind?q=m");
+    }
 }
 
 sub walk_project {

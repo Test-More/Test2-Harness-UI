@@ -22,6 +22,7 @@ use Test2::Harness::UI::Controller::Project;
 use Test2::Harness::UI::Controller::Resources;
 
 use Test2::Harness::UI::Controller::Poll;
+use Test2::Harness::UI::Controller::Filter;
 use Test2::Harness::UI::Controller::View;
 use Test2::Harness::UI::Controller::Lookup;
 
@@ -245,6 +246,8 @@ sub _connect_view_routes {
     $router->connect('/poll/:id'               => {controller => 'Test2::Harness::UI::Controller::Poll'});
     $router->connect('/poll/:run_id/:job'      => {controller => 'Test2::Harness::UI::Controller::Poll'});
     $router->connect('/poll/:run_id/:job/:try' => {controller => 'Test2::Harness::UI::Controller::Poll'});
+
+    $router->connect('/filter/options/:kind' => {controller => 'Test2::Harness::UI::Controller::Filter', json => 1});
 
     $router->connect('/sweeper/:count/days'    => {controller => 'Test2::Harness::UI::Controller::Sweeper', units => 'day'});
     $router->connect('/sweeper/:count/hours'   => {controller => 'Test2::Harness::UI::Controller::Sweeper', units => 'hour'});

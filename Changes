@@ -65,6 +65,8 @@
     - Test2::Harness::UI::Util::Errors is removed, since nothing used it.
     - The UIDB renderer marks a run broken when yath exits without finishing it, as the program ends instead of during global destruction.
     - Every module now has documentation.
+    - Run lists can be filtered by user, project, machine, branch, and date, with the filters kept in the URL.
+    - New optional upgrade SQL share/schema/changes/run_field_filter_indexes adds indexes for the run list filters on large databases.
 
 0.000150  2026-10-01 11:01:53-07:00 America/Los_Angeles
 

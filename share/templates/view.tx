@@ -1,5 +1,9 @@
 <script>poll_uri = '<: $poll_uri :>';</script>
 
+: if $filters {
+<div id="run_filters" data-kind="<: $filters.kind :>" data-name="<: $filters.name :>"></div>
+: }
+
 <div id="run_list">
 </div>
 

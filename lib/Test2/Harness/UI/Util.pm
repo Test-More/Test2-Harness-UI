@@ -6,6 +6,7 @@ our $VERSION = '0.000151';
 
 use Carp qw/croak/;
 
+use DateTime;
 use File::ShareDir();
 
 use Test2::Harness::Util qw/mod2file/;
@@ -13,7 +14,7 @@ use Test2::Util::UUID qw/gen_uuid/;
 
 use Importer Importer => 'import';
 
-our @EXPORT = qw/share_dir share_file qdb_driver dbd_driver config_from_settings format_duration parse_duration is_invalid_subtest_name shown_error/;
+our @EXPORT = qw/share_dir share_file qdb_driver dbd_driver config_from_settings format_duration parse_duration is_invalid_subtest_name shown_error is_tz_offset day_start/;
 
 my %SCHEMA_TO_QDB_DRIVER = (
     mariadb    => 'MariaDB',
@@ -213,6 +214,17 @@ sub parse_duration {
     return $out;
 }
 
+sub is_tz_offset {
+    my ($val) = @_;
+    return 0 unless defined($val) && !ref($val) && $val =~ m/\A-?\d{1,4}\z/;
+    return abs($val) <= 1440 ? 1 : 0;
+}
+
+sub day_start {
+    my ($year, $month, $day, $offset) = @_;
+    return DateTime->new(year => $year, month => $month, day => $day, time_zone => 'UTC')->add(minutes => $offset // 0);
+}
+
 1;
 
 __END__
@@ -228,8 +240,8 @@ Test2::Harness::UI::Util - Helper functions for the UI and its yath commands.
 =head1 DESCRIPTION
 
 Functions for finding share files, picking database drivers, building a
-config from yath settings, and formatting durations. Every function is
-exported by default.
+config from yath settings, formatting durations, and finding the start of a
+day in the viewer's zone. Every function is exported by default.
 
 =head1 SYNOPSIS
 
@@ -333,6 +345,21 @@ B<Arguments:>
 =item * keep_message => $bool - Optional: Keep the first line of the error, without its C<at FILE line N>, in place of C<Internal error>.
 
 =back
+
+=item $bool = is_tz_offset($minutes)
+
+Returns true if C<$minutes> is a time zone offset the UI accepts from a
+browser: whole minutes from -1440 to 1440.
+
+=item $dt = day_start($year, $month, $day, $offset)
+
+Returns a UTC L<DateTime> for midnight of that day in the viewer's zone.
+C<$offset> is in minutes behind UTC, as the browser's
+C<Date.getTimezoneOffset()> gives it. Without it the day is a UTC day.
+
+    my $start = day_start(2026, 12, 4, 480);    # 2026-12-04T08:00:00 UTC, midnight in PST
+
+Dies if the date does not exist.
 
 =back
 

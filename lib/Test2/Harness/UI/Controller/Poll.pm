@@ -7,17 +7,23 @@ our $VERSION = '0.000151';
 use Digest::MD5 qw/md5_hex/;
 use Test2::Harness::Util qw/looks_like_uuid/;
 use Test2::Harness::UI::Response qw/resp error/;
+use Test2::Harness::UI::Util qw/is_tz_offset day_start/;
 use Test2::Harness::Util::JSON qw/decode_json encode_canon_json/;
 
 use Test2::Harness::UI::ORM::Table::Event;
 use Test2::Harness::UI::ORM::Table::Job;
 use Test2::Harness::UI::ORM::Table::Run;
+use Test2::Harness::UI::Controller::Filter;
 
 use parent 'Test2::Harness::UI::Controller';
 use Test2::Harness::UI::Util::HashBase;
 
 use constant RUN_LIMIT   => 100;
 use constant EVENT_LIMIT => 1000;
+
+# A run's sys or git field can arrive after the run, so a list filtered on them checks this many of its newest runs
+# again on each poll.
+use constant RECHECK_RUNS => 50;
 
 # stdout, stderr, and parameters can be large, and the job list never shows them.
 my @JOB_FIELDS = qw{
@@ -79,7 +85,38 @@ sub _args {
     }
     die error(400 => "Give 'before' or 'after', not both") if defined($p->{before}) && defined($p->{after});
 
+    $args->{filter} = $self->_filter_args($p);
+
     return $args;
+}
+
+# The run list filters in the query string. Dates become the UTC start of the first day and of the day after the last.
+sub _filter_args {
+    my $self = shift;
+    my ($p) = @_;
+
+    my $max = Test2::Harness::UI::Controller::Filter->MAX_LENGTH;
+
+    my %filter;
+    for my $kind (Test2::Harness::UI::Controller::Filter->KINDS) {
+        my @vals = $p->get_all($kind) or next;
+        die error(400 => "'$kind' must be 1 to $max characters") if grep { !length($_) || length($_) > $max } @vals;
+        $filter{$kind} = \@vals;
+    }
+
+    my $tz = $p->{tz_offset};
+    die error(400 => "'tz_offset' must be whole minutes from -1440 to 1440") if defined($tz) && !is_tz_offset($tz);
+
+    for my $name (qw/from to/) {
+        my $val = $p->{$name} // next;
+        my @ymd = $val =~ m/\A(\d{4})-(\d\d)-(\d\d)\z/;
+        # Bounds outside 4-digit years compare wrongly as text on SQLite, and MySQL dates start at year 1000.
+        my $day = @ymd && $ymd[0] >= 1000 && $ymd[0] < 9999 ? eval { day_start(@ymd, $tz) } : undef;
+        die error(400 => "'$name' must be a date as YYYY-MM-DD") unless $day;
+        $filter{$name} = $name eq 'to' ? $day->add(days => 1) : $day;
+    }
+
+    return \%filter;
 }
 
 # A whole number that fits a bigint column.
@@ -114,7 +151,11 @@ sub _poll_runs {
     }
 
     unless ($run_id) {
-        $out->{run} = $self->_run_list(\%scope, $args->{run} // {});
+        my $filter  = $args->{filter};
+        my @filters = $self->_filter_where($filter);
+        $scope{-and} = \@filters if @filters;
+        my $recheck = grep { $filter->{$_} } keys %{Test2::Harness::UI::Controller::Filter->RUN_FIELDS};
+        $out->{run} = $self->_run_list(\%scope, $args->{run} // {}, $recheck);
         return;
     }
 
@@ -133,9 +174,9 @@ sub _poll_runs {
 # older or newer than that run_ord. An 'after' page that would reach the newest run is the newest page.
 sub _run_list {
     my $self = shift;
-    my ($scope, $set) = @_;
+    my ($scope, $set, $recheck) = @_;
 
-    return $self->_changes(run => $scope, $set) if defined $set->{since};
+    return $self->_changes(run => $scope, $set, $recheck) if defined $set->{since};
 
     my $count = $set->{count} // RUN_LIMIT;
     $count = RUN_LIMIT if $count > RUN_LIMIT;
@@ -149,7 +190,9 @@ sub _run_list {
         $newer = $before ? $self->_has_run({%$scope, run_ord => {'>=' => $before}}) : 0;
     }
 
-    my $out = $self->_render_set(run => $runs, [], {});
+    my $last = @$runs < RECHECK_RUNS ? $#$runs : RECHECK_RUNS - 1;
+    my %keep = $recheck && !$newer ? map { ($self->_id(run => $runs->[$_]) => 1) } 0 .. $last : ();
+    my $out  = $self->_render_set(run => $runs, [], {}, \%keep);
     $out->{more}  = @$runs ? $self->_has_run({%$scope, run_ord => {'<' => $runs->[-1]->field('run_ord')}}) : 0;
     $out->{newer} = $newer;
     return $out;
@@ -165,6 +208,58 @@ sub _runs_after {
 
     pop @runs;
     return [reverse @runs];
+}
+
+# The conditions the filters put on the run list. Each is its own item of an -and list, so none replaces another or a
+# condition of the page.
+sub _filter_where {
+    my $self = shift;
+    my ($filter) = @_;
+
+    my $orm = $self->orm;
+    my @and;
+
+    push @and => {user_id    => {-in => $orm->handle('users')->where({username => $filter->{user}})->fields(['user_id'])}}      if $filter->{user};
+    push @and => {project_id => {-in => $orm->handle('projects')->where({name => $filter->{project}})->fields(['project_id'])}} if $filter->{project};
+
+    my $fields = Test2::Harness::UI::Controller::Filter->RUN_FIELDS;
+    for my $kind (sort keys %$fields) {
+        my $vals = $filter->{$kind} or next;
+        push @and => {run_id => {-in => $self->_run_field_runs($fields->{$kind}, $vals)}};
+    }
+
+    push @and => $self->_date_bounds($filter);
+
+    return @and;
+}
+
+# A subquery for the runs whose run field $name has one of the raw values.
+sub _run_field_runs {
+    my $self = shift;
+    my ($name, $raw) = @_;
+    return $self->orm->handle('run_fields')->where({name => $name, raw => $raw})->fields(['run_id']);
+}
+
+# Dates bound the run_ord of the list: from the first run added on or after the start of 'from' to the last run
+# added before the end of 'to'. If no run is in range nothing matches, since run_ord is never NULL.
+sub _date_bounds {
+    my $self = shift;
+    my ($filter) = @_;
+
+    my $runs = $self->orm->handle('runs')->fields(['run_ord'])->limit(1);
+    my @and;
+
+    if (my $from = $filter->{from}) {
+        my $first = $runs->where({added => {'>=' => $from}})->order_by({-asc => 'added'})->one;
+        push @and => {run_ord => $first ? {'>=' => $first->field('run_ord')} : undef};
+    }
+
+    if (my $end = $filter->{to}) {
+        my $last = $runs->where({added => {'<' => $end}})->order_by({-desc => 'added'})->one;
+        push @and => {run_ord => $last ? {'<=' => $last->field('run_ord')} : undef};
+    }
+
+    return @and;
 }
 
 sub _has_run {
@@ -227,27 +322,36 @@ sub _poll_events {
     };
 }
 
-# New items of the scope since the cursor, and the tracked ones that changed.
+# New items of the scope since the cursor, and the tracked ones that changed. With $recheck, the new runs and the newest
+# runs of the scope at or below the cursor are tracked even when finished, so a run that came to match late is sent
+# once it does, and no run is sent twice.
 sub _changes {
     my $self = shift;
-    my ($kind, $scope, $set) = @_;
+    my ($kind, $scope, $set, $recheck) = @_;
 
     my $since = $set->{since};
     my $track = $set->{track} // {};
 
     my @ids = grep { looks_like_uuid($_) } keys %$track;
 
-    my (@new, @tracked);
+    my (@new, @tracked, %keep);
     if ($kind eq 'run') {
-        @new     = $self->_runs({%$scope, defined($since) ? (run_ord => {'>' => $since}) : ()})->limit(RUN_LIMIT)->all;
-        @tracked = $self->_runs({run_id => {-in => \@ids}})->all if @ids;
+        @new = $self->_runs({%$scope, defined($since) ? (run_ord => {'>' => $since}) : ()})->limit(RUN_LIMIT)->all;
+
+        if ($recheck && defined($since)) {
+            @tracked = $self->_runs({%$scope, run_ord => {'<=' => $since}})->limit(RECHECK_RUNS)->all;
+            %keep    = map { ($self->_id(run => $_) => 1) } @new, @tracked;
+            @ids     = grep { !$keep{$_} } @ids;
+        }
+
+        push @tracked => $self->_runs({run_id => {-in => \@ids}})->all if @ids;
     }
     else {
         @new     = $self->_jobs({%$scope, defined($since) ? (job_ord => {'>' => $since}) : ()})->all;
         @tracked = $self->_jobs({job_key => {-in => \@ids}})->all if @ids;
     }
 
-    my $out = $self->_render_set($kind, \@new, \@tracked, $track);
+    my $out = $self->_render_set($kind, \@new, \@tracked, $track, \%keep);
     $out->{since} = $since if defined($since) && $since > $out->{since};
     return $out;
 }
@@ -270,10 +374,11 @@ sub _jobs {
 }
 
 # Renders new and tracked rows in one batch. Tracked rows come back only if their signature changed. The new track
-# holds the signature of every row still unfinished, which the browser sends back on its next poll.
+# holds the signature of every row still unfinished, and of the rows in %$keep, which the browser sends back on its
+# next poll.
 sub _render_set {
     my $self = shift;
-    my ($kind, $new, $tracked, $old_track) = @_;
+    my ($kind, $new, $tracked, $old_track, $keep) = @_;
 
     my %is_new  = map  { ($self->_id($kind, $_) => 1) } @$new;
     my @tracked = grep { !$is_new{$self->_id($kind, $_)} } @$tracked;
@@ -292,7 +397,7 @@ sub _render_set {
         my $ord  = $row->field($ord_field) // 0;
 
         $out->{since} = $ord if $ord > $out->{since};
-        $out->{track}->{$id} = $sig unless $row->complete;
+        $out->{track}->{$id} = $sig unless $row->complete && !$keep->{$id};
 
         if ($is_new{$id}) {
             push @{$out->{items}} => $item;
@@ -395,6 +500,47 @@ fits between C<after> and the newest run, the newest page is sent, with
 C<newer> false.
 
 =item 4.
+
+A list of runs takes filters in the query string, on every page and poll:
+
+=for highlighter language=text
+
+    POST /poll/proj?user=alice&user=bob&branch=main&from=2026-12-01&to=2026-12-04&tz_offset=480
+
+C<user> and C<project> are names. C<machine> is the hostname in the run
+field C<sys>, and C<branch> the branch in the run field C<git>. Each may be
+given more than once, and a run must match one value of every kind given. A
+run without the field never matches C<machine> or C<branch>.
+
+=item 5.
+
+A run's C<sys> or C<git> field can be written after the run. While
+C<machine> or C<branch> is given, each poll also checks the newest 50 matching
+runs at or below C<since> again, and C<track> holds them and the new runs
+whether finished or not. If a run comes to match after the last poll, it is sent in C<changed>.
+
+=item 6.
+
+C<from> and C<to> are days, as C<YYYY-MM-DD>, in the zone C<tz_offset> names
+(minutes behind UTC, as the browser's C<Date.getTimezoneOffset()> gives
+them). Without C<tz_offset> they are UTC days. C<to> includes its whole day.
+Either may be given alone.
+
+=item 7.
+
+Dates bound the list by C<run_ord>: it runs from the first run added on or
+after the start of C<from> to the last run added before the end of C<to>. If
+a run's C<added> time is out of step with its C<run_ord>, or falls in the same
+second as the run at the bound, it may be left out or let in near either end.
+
+=item 8.
+
+Answers 400 for an empty value or one over 255 characters, or a
+C<tz_offset> that is not whole minutes from -1440 to 1440. It also answers
+400 for a date that is not C<YYYY-MM-DD>, does not exist, or is outside the
+years 1000 to 9998.
+
+=item 9.
 
 Events come at most 1000 per request, and C<more> says whether more are
 waiting. A complete job starts with its top level events only, and C<top>

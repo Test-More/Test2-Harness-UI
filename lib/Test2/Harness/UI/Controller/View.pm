@@ -25,6 +25,7 @@ sub handle {
     $res->add_js('runtable.js');
     $res->add_js('jobtable.js');
     $res->add_js('eventtable.js');
+    $res->add_js('filter.js');
     $res->add_js('view.js');
 
     my $orm = $self->orm;
@@ -70,15 +71,24 @@ sub handle {
 
     my $tx = Text::Xslate->new(path => [share_dir('templates')]);
 
-    my $base_uri   = $req->base->as_string;
+    my $base_uri = $req->base->as_string;
     my $poll_uri = join '/' => $base_uri . 'poll', grep { length $_ } ($uuid // $run_id), $job_uuid, $job_try;
+
+    # A run list gets the filter bar, with a project or user page's own name in its selector.
+    my $filters;
+    unless ($run_id) {
+        $filters                 = {kind => '', name => ''};
+        @$filters{qw/kind name/} = (project => $project->field('name'))  if $project;
+        @$filters{qw/kind name/} = (user    => $user->field('username')) if $user;
+    }
 
     my $content = $tx->render(
         'view.tx',
         {
-            base_uri   => $req->base->as_string,
-            user       => $req->user,
-            poll_uri   => $poll_uri,
+            base_uri => $req->base->as_string,
+            user     => $req->user,
+            poll_uri => $poll_uri,
+            filters  => $filters,
         }
     );
 
@@ -120,6 +130,12 @@ C<:id> is a project or user by name or id, for their runs, or a run id.
 A job of the run, with its events.
 
 =back
+
+The run lists (C</>, C</view>, and C</view/:id> for a project or user) carry a
+filter bar. Its filters go in the page's query string, as the same parameters
+C</poll> takes, so links and reloads keep them.
+
+    /view/proj?user=alice&branch=main&from=2026-12-01&to=2026-12-04
 
 =head1 SOURCE
 

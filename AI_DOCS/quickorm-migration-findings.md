@@ -21,6 +21,9 @@ if the measurement shows the need (RULINGS.md, "efficiency audit limits").
 2. The event poll queries and the job field `IN` list
    (`share/schema/changes/event_poll_indexes/`). RULINGS.md, "event poll query
    plans are measured before adding indexes".
+3. The run list filter queries
+   (`share/schema/changes/run_field_filter_indexes/`). RULINGS.md, "run list
+   filters".
 
 ## Ruled
 

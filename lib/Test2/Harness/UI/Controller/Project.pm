@@ -4,13 +4,12 @@ use warnings;
 
 our $VERSION = '0.000151';
 
-use DateTime;
 use Time::Elapsed qw/elapsed/;
 use List::Util qw/sum/;
 use Text::Xslate();
 use DBIx::QuickORM::Value qw/sql/;
 use Test2::Harness::Util qw/looks_like_uuid/;
-use Test2::Harness::UI::Util qw/share_dir shown_error/;
+use Test2::Harness::UI::Util qw/share_dir shown_error is_tz_offset day_start/;
 use Test2::Harness::UI::Response qw/resp error/;
 use Test2::Harness::Util::JSON qw/encode_json decode_json/;
 
@@ -143,7 +142,7 @@ sub build_stat {
     return {%$stat, error => "'users' must be a list of user ids"} unless ref($users) eq 'ARRAY' && !grep { ref($_) || !looks_like_uuid($_) } @$users;
 
     my $tz = $stat->{tz_offset};
-    return {%$stat, error => "'tz_offset' must be whole minutes from -1440 to 1440"} unless !defined($tz) || (!ref($tz) && $tz =~ m/\A-?\d{1,4}\z/ && abs($tz) <= 1440);
+    return {%$stat, error => "'tz_offset' must be whole minutes from -1440 to 1440"} unless !defined($tz) || is_tz_offset($tz);
 
     eval {
         my $meth = "_build_stat_$type";
@@ -160,7 +159,7 @@ sub parse_date {
     my ($raw, $offset) = @_;
 
     my ($m, $d, $y) = split '/', $raw;
-    return DateTime->new(year => $y, month => $m, day => $d, time_zone => 'UTC')->add(minutes => $offset // 0);
+    return day_start($y, $m, $d, $offset);
 }
 
 # Returns the extra conditions on reporting rows that the stat's n, users, and dates ask for.

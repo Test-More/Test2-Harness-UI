@@ -17,6 +17,18 @@ $(function() {
     var before = page.get('before');
     var after  = page.get('after');
 
+    // A run list's filters are in the URL too, and every page and poll of the list carries them.
+    var bar     = $('div#run_filters');
+    var filters = bar.length ? t2hui.filter.from_query(window.location.search) : new URLSearchParams();
+    if (bar.length) { t2hui.filter.build(bar, filters) }
+
+    var with_query = function(base, extra) {
+        var q = [base.toString(), extra].filter(function(part) { return part }).join('&');
+        return q ? '?' + q : '';
+    };
+    var page_url = function(extra) { return window.location.pathname + with_query(filters, extra) };
+    var poll_url = function(extra) { return poll_uri + with_query(t2hui.filter.poll_query(filters), extra) };
+
     // The run table puts a run newer than any it shows at the top, so after the
     // first page new runs are rendered oldest first.
     var render_runs = function(list, oldest_first) {
@@ -122,7 +134,7 @@ $(function() {
         }
     };
 
-    var go = function(query) { window.location.href = window.location.pathname + query };
+    var go = function(query) { window.location.href = page_url(query) };
 
     var add_pager = function(set) {
         var oldest = null;
@@ -140,8 +152,8 @@ $(function() {
         if (!set.more || oldest === null) { older.prop('disabled', true) }
 
         // From an empty page, Newer goes to the newest page.
-        newer.click(function() { go(newest === null ? '' : '?after=' + newest) });
-        older.click(function() { go('?before=' + oldest) });
+        newer.click(function() { go(newest === null ? '' : 'after=' + newest) });
+        older.click(function() { go('before=' + oldest) });
 
         pager.append(newer, older);
         runs.after(pager);
@@ -150,7 +162,7 @@ $(function() {
     // The newest page, and any run or job, updates live.
     var live = function() {
         state.interval = t2hui.view.LIST_INTERVAL;
-        t2hui.poll(poll_uri, state.interval, function() { return state.cursor }, function(data, p) {
+        t2hui.poll(poll_url(''), state.interval, function() { return state.cursor }, function(data, p) {
             if (state.list === undefined) { state.list = data.run && data.run.more !== undefined }
             handle(data, p);
         });
@@ -161,12 +173,12 @@ $(function() {
         return;
     }
 
-    $.ajax(poll_uri + (before ? '?before=' + encodeURIComponent(before) : '?after=' + encodeURIComponent(after)), {
+    $.ajax(poll_url(before ? 'before=' + encodeURIComponent(before) : 'after=' + encodeURIComponent(after)), {
         dataType: 'json',
         success: function(data) {
             // A page with nothing newer is the newest page.
             if (!data.run.newer) {
-                history.replaceState(null, '', window.location.pathname);
+                history.replaceState(null, '', page_url(''));
                 live();
                 return;
             }

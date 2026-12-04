@@ -230,8 +230,9 @@ sub pick_ids {
         coverage_project => $coverage_project // $project,
         username         => $username,
         runs_in_project  => $runs,
-        start_date       => strftime('%m/%d/%Y', localtime($start)),
-        end_date         => strftime('%m/%d/%Y', localtime($end)),
+        start_date       => strftime('%m/%d/%Y',          localtime($start)),
+        start_day        => strftime('%Y-%m-%d 00:00:00', localtime($start)),
+        end_date         => strftime('%m/%d/%Y',          localtime($end)),
         ord25            => $ord25 // 0,
         project_id       => $project_id,
         user_id          => $user_id,
@@ -251,6 +252,26 @@ sub pick_large {
     print "Largest run: $run_id, " . scalar(@$job_keys) . " jobs, biggest job $events events\n";
 
     return {run_id => $run_id, job_keys => $job_keys, job_key => $job_key, first_insert_ord => $first};
+}
+
+# For the run list filters: the newest 500 runs (where the filter bar's suggestions come from), and the
+# newest machine and branch among them.
+sub pick_filters {
+    my ($dbh) = @_;
+
+    my $recent = $dbh->selectcol_arrayref('SELECT HEX(run_id) FROM runs ORDER BY run_ord DESC LIMIT 500');
+    my $in     = join ', ' => ('UNHEX(?)') x @$recent;
+
+    my %raw;
+    for my $name (qw/sys git/) {
+        my $rows = $dbh->selectall_arrayref("SELECT r.run_ord, f.raw FROM run_fields f JOIN runs r ON r.run_id = f.run_id WHERE f.name = ? AND f.run_id IN ($in)", undef, $name, @$recent);
+        my ($newest) = sort { $b->[0] <=> $a->[0] } @$rows;
+        $raw{$name} = $newest ? $newest->[1] : '';
+    }
+
+    print "Filters: machine '$raw{sys}', branch '$raw{git}'\n";
+
+    return {recent => $recent, machine => $raw{sys}, branch => $raw{git}};
 }
 
 sub plain_string {
@@ -331,7 +352,84 @@ sub candidates {
             binds => [@p],
             sql   => 'SELECT * FROM runs WHERE project_id = UNHEX(?) ORDER BY added DESC LIMIT 100',
         },
+        filter_candidates($pick),
     );
+}
+
+# The run list filters and the filter bar's suggestions. The optional
+# run_field_filter_indexes upgrade SQL adds the indexes named here.
+sub filter_candidates {
+    my ($pick) = @_;
+
+    my $f      = $pick->{filters};
+    my $runs   = 'SELECT added, buffer, concurrency, duration, error, failed, has_coverage, log_file_id, mode, passed, pinned, project_id, retried, run_id, run_ord, status, user_id, worker_id FROM runs';
+    my $recent = join ', ' => ('UNHEX(?)') x @{$f->{recent}};
+    my %field  = (machine => ['sys', 'system info'], branch => ['git', 'HEAD']);
+
+    my @out;
+    for my $kind (qw/machine branch/) {
+        my ($name, $none) = @{$field{$kind}};
+        my $raw = $f->{$kind};
+        push @out => (
+            {
+                item  => 'filter',
+                index => [run_fields => 'name, raw(191)'],
+                name  => "run list by $kind",
+                binds => [$name, $raw],
+                sql   => "$runs WHERE run_id IN (SELECT run_id FROM run_fields WHERE name = ? AND raw = ?) ORDER BY run_ord DESC LIMIT 100",
+            },
+            {
+                item  => 'filter',
+                index => [run_fields => 'name, raw(191)'],
+                name  => "$kind search",
+                binds => [$name, $none, substr($raw, 0, 3) . '%'],
+                sql   => q{SELECT MAX(details) AS details, raw FROM run_fields WHERE name = ? AND raw != ? AND raw LIKE ? ESCAPE '!' GROUP BY raw ORDER BY raw LIMIT } . ($kind eq 'branch' ? 60 : 20),
+            },
+            {
+                item  => 'filter',
+                name  => "$kind suggestions from the newest runs",
+                binds => [$name, $none, @{$f->{recent}}],
+                sql   => "SELECT run_id, raw, details, run_field_id FROM run_fields WHERE name = ? AND raw != ? AND run_id IN ($recent)",
+            },
+        );
+    }
+
+    my $user = $pick->{username};
+    push @out => (
+        {
+            item  => 'filter',
+            index => [runs => 'user_id, run_ord'],
+            name  => 'run list by user',
+            binds => [$user],
+            sql   => "$runs WHERE user_id IN (SELECT user_id FROM users WHERE username = ?) ORDER BY run_ord DESC LIMIT 100",
+        },
+        {
+            item  => 'filter',
+            name  => 'user search',
+            binds => ['%' . substr($user, 1, 2) . '%'],
+            sql   => q{SELECT username, user_id FROM users WHERE username LIKE ? ESCAPE '!' ORDER BY username LIMIT 20},
+        },
+        {
+            item  => 'filter',
+            name  => 'newest runs for suggestions',
+            binds => [],
+            sql   => 'SELECT run_id, user_id, project_id FROM runs ORDER BY run_ord DESC LIMIT 500',
+        },
+        {
+            item  => 'filter',
+            name  => 'from date to run_ord',
+            binds => [$pick->{start_day}],
+            sql   => 'SELECT run_ord, run_id FROM runs WHERE added >= ? ORDER BY added ASC LIMIT 1',
+        },
+        {
+            item  => 'filter',
+            name  => 'to date to run_ord',
+            binds => [$pick->{start_day}],
+            sql   => 'SELECT run_ord, run_id FROM runs WHERE added < ? ORDER BY added DESC LIMIT 1',
+        },
+    );
+
+    return @out;
 }
 
 # EXPLAIN and a timed run of each candidate query. With $scratch (a kit-created
@@ -341,7 +439,8 @@ sub explain_candidates {
 
     print "\nIndex candidates ...\n";
 
-    $pick->{large} //= pick_large($dbh);
+    $pick->{large}   //= pick_large($dbh);
+    $pick->{filters} //= pick_filters($dbh);
 
     my @out;
     for my $c (candidates($pick)) {

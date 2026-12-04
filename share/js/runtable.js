@@ -56,6 +56,20 @@ t2hui.runtable.place_row = function(row, item, table, state, existing) {
         return true;
     }
 
+    // A run older than some shown runs, as when it came to match a filter
+    // late, goes before the first shown run older than itself.
+    var shown = table.body.children('tr');
+    var last  = table.rows[shown.last().attr('id')];
+    if (!last || last.item.run_ord > item.run_ord) { return false }
+
+    for (var i = 0; i < shown.length; i++) {
+        var other = table.rows[shown[i].id];
+        if (other && other.item.run_ord < item.run_ord) {
+            $(shown[i]).before(row);
+            return true;
+        }
+    }
+
     return false;
 }
 

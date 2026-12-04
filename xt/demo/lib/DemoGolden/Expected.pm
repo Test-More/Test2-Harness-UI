@@ -169,6 +169,11 @@ our @EXPECTED = (
         route => qr#^POST /project/(?:large|Moose|\{project (?:large|Moose)\})/stats#,
         diff  => qr#^/body/normalized_sha256: #,
     },
+    {
+        why       => 'The run list filter bar asks /filter/options/:kind for the values it offers. Master had no filters.',
+        route     => qr#^GET /filter/options/#,
+        new_route => 1,
+    },
 );
 
 sub for_family {

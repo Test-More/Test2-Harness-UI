@@ -216,6 +216,13 @@ indexes and column changes that newer databases have.
 
 =item * F<lookup_indexes/> speeds up run lists, the sweeper, deleting runs, and finding a project's latest runs.
 
+=item * F<run_field_filter_indexes/> adds a C<run_fields (name, raw)> index, for the machine and branch filters of run lists and the values offered for them, and a C<runs (user_id, run_ord)> index, for the user filter. Apply it only if those filters are slow on a large database, as when C<EXPLAIN> shows a machine or branch filter reading every C<sys> or C<git> run field. New databases do not get these indexes. On MySQL and MariaDB the index covers the first 191 characters of C<raw>. On PostgreSQL it covers only the C<sys> and C<git> fields, and serves the prefix search of offered values under any collation.
+
+=for highlighter language=bash
+
+    mysql yath_ui < "$SHARE/schema/changes/run_field_filter_indexes/MySQL.sql"
+    psql  yath_ui < "$SHARE/schema/changes/run_field_filter_indexes/PostgreSQL.sql"
+
 =back
 
 The UI works without the index changes, only slower.

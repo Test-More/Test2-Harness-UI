@@ -26,6 +26,25 @@ t2hui.add_style = function(text) {
     t2hui.dynstyle.insertRule(text);
 }
 
+// Times come as UTC ISO 8601 text. They are shown in the viewer's zone, with its name.
+t2hui.format_time = function(iso, precise) {
+    if (!iso) { return '' }
+
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) { return iso }
+
+    var pad = function(n, w) { n = '' + n; while (n.length < (w || 2)) { n = '0' + n } return n };
+    var zone = d.toLocaleTimeString('en-US', {timeZoneName: 'short'}).split(' ').pop();
+    var day = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+
+    if (precise) {
+        return day + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds()) + '.' + pad(d.getMilliseconds(), 3) + ' ' + zone;
+    }
+
+    var h = d.getHours();
+    return day + ' ' + pad(h % 12 || 12) + ':' + pad(d.getMinutes()) + (h < 12 ? 'am' : 'pm') + ' ' + zone;
+};
+
 t2hui.sleep = function(ms) {
     return new Promise(resolve => setTimeout(resolve, ms));
 }
@@ -98,6 +117,9 @@ t2hui.fetch = function(url, args, cb) {
             iterate(response);
             prog.detach();
         },
+        error: function(xhr) {
+            if (args.error) { args.error(xhr) }
+        },
         complete: async function() {
             while (running) { await t2hui.sleep(50); }
 
@@ -106,6 +128,82 @@ t2hui.fetch = function(url, args, cb) {
             prog.detach();
         }
     });
+};
+
+// Polls url every interval ms with the JSON body() returns, and passes each
+// response to handle(data, poller). A request still running skips the tick.
+// If handle() calls poller.again(), the next request goes as soon as this one
+// ends, without waiting for the interval.
+// Once stopped, a poller never runs again and ignores a response in flight.
+// If the url is gone (404) it stops, and other failures keep polling, each
+// with a message.
+t2hui.poll = function(url, interval, body, handle) {
+    var poller = { timer: null, xhr: null, stopped: false, soon: false };
+
+    var tick = function() {
+        if (poller.stopped || poller.xhr) { return }
+
+        poller.xhr = $.ajax(url, {
+            type: 'POST',
+            contentType: 'application/json',
+            dataType: 'json',
+            data: JSON.stringify(body()),
+            success: function(data) {
+                if (poller.stopped) { return }
+                t2hui.poll_status(null);
+                handle(data, poller);
+            },
+            error: function(xhr, status) {
+                if (poller.stopped || status === 'abort') { return }
+                if (xhr.status == 404) {
+                    poller.stop();
+                    t2hui.poll_status('This page no longer exists. Updates have stopped.');
+                }
+                else {
+                    t2hui.poll_status('The last update failed. Trying again.');
+                }
+            },
+            complete: function() {
+                poller.xhr = null;
+                if (poller.soon) {
+                    poller.soon = false;
+                    tick();
+                }
+            },
+        });
+    };
+
+    poller.again = function() { poller.soon = true };
+
+    poller.stop = function() {
+        poller.stopped = true;
+        if (poller.timer) { clearInterval(poller.timer) }
+        poller.timer = null;
+        if (poller.xhr) { poller.xhr.abort() }
+    };
+
+    poller.every = function(ms) {
+        if (poller.stopped) { return }
+        if (poller.timer) { clearInterval(poller.timer) }
+        poller.timer = setInterval(tick, ms);
+    };
+
+    poller.every(interval);
+    tick();
+
+    return poller;
+};
+
+// Shows a message about live updates at the top of the page, or clears it given null.
+t2hui.poll_status = function(text) {
+    var box = $('div#poll_status');
+    if (text === null) { box.remove(); return }
+
+    if (!box.length) {
+        box = $('<div id="poll_status" class="error_box"></div>');
+        $('div#content').prepend(box);
+    }
+    box.text(text);
 };
 
 t2hui.apply_expander = function(exp, cb) {

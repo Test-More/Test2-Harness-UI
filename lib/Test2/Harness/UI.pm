@@ -7,7 +7,6 @@ our $VERSION = '0.000151';
 use Router::Simple;
 use Text::Xslate(qw/mark_raw/);
 use Scalar::Util qw/blessed/;
-use DateTime;
 
 use Test2::Harness::UI::Request;
 use Test2::Harness::UI::Controller::Upload;
@@ -22,7 +21,7 @@ use Test2::Harness::UI::Controller::Sweeper;
 use Test2::Harness::UI::Controller::Project;
 use Test2::Harness::UI::Controller::Resources;
 
-use Test2::Harness::UI::Controller::Stream;
+use Test2::Harness::UI::Controller::Poll;
 use Test2::Harness::UI::Controller::View;
 use Test2::Harness::UI::Controller::Lookup;
 
@@ -37,12 +36,12 @@ use Test2::Harness::UI::Controller::ReRun;
 use Test2::Harness::UI::Controller::Interactions;
 use Test2::Harness::UI::Controller::Binary;
 
-use Test2::Harness::UI::Util qw/share_dir/;
+use Test2::Harness::UI::Util qw/share_dir shown_error/;
 use Test2::Harness::UI::Response qw/resp error/;
 
 use Test2::Harness::Util::JSON qw/encode_json decode_json/;
 
-use Test2::Harness::UI::Util::HashBase qw/-config -router/;
+use Test2::Harness::UI::Util::HashBase qw/<config <router/;
 
 sub init {
     my $self = shift;
@@ -58,6 +57,105 @@ sub init {
     $router->connect('/user' => {controller => 'Test2::Harness::UI::Controller::User'})
         unless $config->single_user;
 
+    $self->_connect_run_routes($router);
+    $self->_connect_report_routes($router);
+    $self->_connect_view_routes($router);
+}
+
+sub to_app {
+    my $self = shift;
+
+    my $router = $self->{+ROUTER};
+
+    return sub {
+        my $env = shift;
+
+        my $req = Test2::Harness::UI::Request->new(env => $env, config => $self->{+CONFIG});
+
+        my $r = $router->match($env) || {};
+
+        $self->wrap($r->{controller}, $req, $r);
+    };
+}
+
+sub wrap {
+    my $self = shift;
+    my ($class, $req, $r) = @_;
+
+    my ($controller, $res, $session);
+    my $ok = eval {
+        die error(404) unless $class;
+
+        if ($class->uses_session) {
+            $session = $req->session;
+            $req->session_host;    # vivify this
+        }
+
+        $controller = $class->new(request => $req, config => $self->{+CONFIG});
+        $res        = $controller->handle($r);
+
+        1;
+    };
+    my $err = $@ || 'Internal Error';
+
+    unless ($ok && $res) {
+        if (blessed($err) && $err->isa('Test2::Harness::UI::Response')) {
+            $res = $err;
+        }
+        else {
+            $res = error(500 => shown_error($self->{+CONFIG}, $err));
+        }
+    }
+
+    my $ct = $r->{json} ? 'application/json' : blessed($res) ? $res->content_type() : 'text/html';
+    $ct ||= 'text/html';
+    $ct = lc($ct);
+    $res->content_type($ct) if blessed($res);
+
+    if (my $stream = $res->stream) {
+        return $stream;
+    }
+
+    if ($ct eq 'text/html') {
+        my $tx      = Text::Xslate->new(path => [share_dir('templates')]);
+        my $wrapped = $tx->render(
+            'main.tx',
+            {
+                config => $self->{+CONFIG},
+
+                user     => $req->user     || undef,
+                errors   => $res->errors   || [],
+                messages => $res->messages || [],
+                add_css  => $res->css      || [],
+                add_js   => $res->js       || [],
+                title    => $res->title    || ($controller ? $controller->title : 'Test2-Harness-UI'),
+
+                base_uri => $req->base->as_string    || '',
+                content  => mark_raw($res->raw_body) || '',
+            }
+        );
+
+        $res->body($wrapped);
+    }
+    elsif ($ct eq 'application/json') {
+        if (my $data = $res->raw_body) {
+            $res->body(ref($data) ? encode_json($data) : $data);
+        }
+        elsif (my $errors = $res->errors) {
+            $res->body(encode_json({errors => $errors}));
+        }
+    }
+
+    $res->cookies->{id} = {value => $session->field(q{session_id}), httponly => 1, expires => '+1M'}
+        if $session;
+
+    return $res->finalize;
+}
+
+sub _connect_run_routes {
+    my $self = shift;
+    my ($router) = @_;
+
     $router->connect('/resources/data/:id'        => {controller => 'Test2::Harness::UI::Controller::Resources', data => 1});
     $router->connect('/resources/data/:id/'       => {controller => 'Test2::Harness::UI::Controller::Resources', data => 1});
     $router->connect('/resources/data/:id/:batch' => {controller => 'Test2::Harness::UI::Controller::Resources', data => 1});
@@ -70,10 +168,9 @@ sub init {
     $router->connect('/interactions/data/:id'          => {controller => 'Test2::Harness::UI::Controller::Interactions', data => 1});
     $router->connect('/interactions/data/:id/:context' => {controller => 'Test2::Harness::UI::Controller::Interactions', data => 1});
 
-    $router->connect('/project/:id'           => {controller => 'Test2::Harness::UI::Controller::Project'});
-    $router->connect('/project/:id/stats'     => {controller => 'Test2::Harness::UI::Controller::Project', stats => 1});
-    $router->connect('/project/:id/:n'        => {controller => 'Test2::Harness::UI::Controller::Project'});
-    $router->connect('/project/:id/:n/:count' => {controller => 'Test2::Harness::UI::Controller::Project'});
+    $router->connect('/project/:id'       => {controller => 'Test2::Harness::UI::Controller::Project'});
+    $router->connect('/project/:id/stats' => {controller => 'Test2::Harness::UI::Controller::Project', stats => 1});
+    $router->connect('/project/:id/:n'    => {controller => 'Test2::Harness::UI::Controller::Project'});
 
     $router->connect('/recent/:project/:user/:count' => {controller => 'Test2::Harness::UI::Controller::Recent'});
     $router->connect('/recent/:project/:user'        => {controller => 'Test2::Harness::UI::Controller::Recent'});
@@ -97,6 +194,11 @@ sub init {
     $router->connect('/job/:job/:try'    => {controller => 'Test2::Harness::UI::Controller::Job'});
     $router->connect('/event/:id'        => {controller => 'Test2::Harness::UI::Controller::Events', from => 'single_event'});
     $router->connect('/event/:id/events' => {controller => 'Test2::Harness::UI::Controller::Events', from => 'event'});
+}
+
+sub _connect_report_routes {
+    my $self = shift;
+    my ($router) = @_;
 
     $router->connect('/durations/:project'                => {controller => 'Test2::Harness::UI::Controller::Durations'});
     $router->connect('/durations/:project/median'         => {controller => 'Test2::Harness::UI::Controller::Durations', median => 1});
@@ -127,120 +229,28 @@ sub init {
     $router->connect('/lookup'              => {controller => 'Test2::Harness::UI::Controller::Lookup'});
     $router->connect('/lookup/:lookup'      => {controller => 'Test2::Harness::UI::Controller::Lookup'});
     $router->connect('/lookup/data/:lookup' => {controller => 'Test2::Harness::UI::Controller::Lookup', data => 1});
+}
+
+sub _connect_view_routes {
+    my $self = shift;
+    my ($router) = @_;
 
     $router->connect('/view'                   => {controller => 'Test2::Harness::UI::Controller::View'});
     $router->connect('/view/:id'               => {controller => 'Test2::Harness::UI::Controller::View'});
     $router->connect('/view/:run_id/:job'      => {controller => 'Test2::Harness::UI::Controller::View'});
     $router->connect('/view/:run_id/:job/:try' => {controller => 'Test2::Harness::UI::Controller::View'});
 
-    $router->connect('/stream/run/:run_id'       => {controller => 'Test2::Harness::UI::Controller::Stream', run_only => 1});
-    $router->connect('/stream'                   => {controller => 'Test2::Harness::UI::Controller::Stream'});
-    $router->connect('/stream/:id'               => {controller => 'Test2::Harness::UI::Controller::Stream'});
-    $router->connect('/stream/:run_id/:job'      => {controller => 'Test2::Harness::UI::Controller::Stream'});
-    $router->connect('/stream/:run_id/:job/:try' => {controller => 'Test2::Harness::UI::Controller::Stream'});
+    $router->connect('/poll/run/:run_id'       => {controller => 'Test2::Harness::UI::Controller::Poll', run_only => 1});
+    $router->connect('/poll'                   => {controller => 'Test2::Harness::UI::Controller::Poll'});
+    $router->connect('/poll/:id'               => {controller => 'Test2::Harness::UI::Controller::Poll'});
+    $router->connect('/poll/:run_id/:job'      => {controller => 'Test2::Harness::UI::Controller::Poll'});
+    $router->connect('/poll/:run_id/:job/:try' => {controller => 'Test2::Harness::UI::Controller::Poll'});
 
     $router->connect('/sweeper/:count/days'    => {controller => 'Test2::Harness::UI::Controller::Sweeper', units => 'day'});
     $router->connect('/sweeper/:count/hours'   => {controller => 'Test2::Harness::UI::Controller::Sweeper', units => 'hour'});
     $router->connect('/sweeper/:count/minutes' => {controller => 'Test2::Harness::UI::Controller::Sweeper', units => 'minute'});
     $router->connect('/sweeper/:count/seconds' => {controller => 'Test2::Harness::UI::Controller::Sweeper', units => 'second'});
 }
-
-sub to_app {
-    my $self = shift;
-
-    my $router = $self->{+ROUTER};
-
-    return sub {
-        my $env = shift;
-
-        my $req = Test2::Harness::UI::Request->new(env => $env, config => $self->{+CONFIG});
-
-        my $r = $router->match($env) || {};
-
-        $self->wrap($r->{controller}, $req, $r);
-    };
-}
-
-sub wrap {
-    my $self = shift;
-    my ($class, $req, $r) = @_;
-
-    my ($controller, $res, $session);
-    my $ok = eval {
-        die error(404) unless $class;
-
-        if ($class->uses_session) {
-            $session = $req->session;
-            $req->session_host; # vivify this
-        }
-
-        $controller = $class->new(request => $req, config => $self->{+CONFIG});
-        $res = $controller->handle($r);
-
-        1;
-    };
-    my $err = $@ || 'Internal Error';
-
-    unless ($ok && $res) {
-        if (blessed($err) && $err->isa('Test2::Harness::UI::Response')) {
-            $res = $err;
-        }
-        else {
-            warn $err;
-            my $msg = ($ENV{T2_HARNESS_UI_ENV} || '') eq 'dev' ? "$err\n" : undef;
-            $res = error(500 => $msg);
-        }
-    }
-
-    my $ct = $r->{json} ? 'application/json' : blessed($res) ? $res->content_type() : 'text/html';
-    $ct ||= 'text/html';
-    $ct = lc($ct);
-    $res->content_type($ct) if blessed($res);
-
-    if (my $stream = $res->stream) {
-        return $stream;
-    }
-
-    if ($ct eq 'text/html') {
-        my $dt = DateTime->now(time_zone => 'local');
-
-        my $tx      = Text::Xslate->new(path => [share_dir('templates')]);
-        my $wrapped = $tx->render(
-            'main.tx',
-            {
-                config => $self->{+CONFIG},
-
-                user     => $req->user     || undef,
-                errors   => $res->errors   || [],
-                messages => $res->messages || [],
-                add_css  => $res->css      || [],
-                add_js   => $res->js       || [],
-                title    => $res->title    || ($controller ? $controller->title : 'Test2-Harness-UI'),
-
-                time_zone => $dt->strftime("%Z"),
-
-                base_uri => $req->base->as_string || '',
-                content  => mark_raw($res->raw_body)  || '',
-            }
-        );
-
-        $res->body($wrapped);
-    }
-    elsif($ct eq 'application/json') {
-        if (my $data = $res->raw_body) {
-            $res->body(ref($data) ? encode_json($data) : $data);
-        }
-        elsif (my $errors = $res->errors) {
-            $res->body(encode_json({errors => $errors}));
-        }
-    }
-
-    $res->cookies->{id} = {value => $session->session_id, httponly => 1, expires => '+1M'}
-        if $session;
-
-    return $res->finalize;
-}
-
 
 __END__
 

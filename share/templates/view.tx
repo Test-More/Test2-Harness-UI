@@ -1,4 +1,4 @@
-<script>stream_uri  = '<: $stream_uri :>';</script>
+<script>poll_uri = '<: $poll_uri :>';</script>
 
 <div id="run_list">
 </div>

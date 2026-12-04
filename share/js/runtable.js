@@ -33,7 +33,7 @@ t2hui.runtable.build_table = function() {
 
         'columns': columns,
         'postfix_columns': [
-            { 'name': 'added', 'label': 'date+time (' + time_zone + ')', 'class': 'date' },
+            { 'name': 'added', 'label': 'date+time', 'class': 'date', 'builder': t2hui.runtable.build_added },
         ]
     });
 
@@ -58,6 +58,10 @@ t2hui.runtable.place_row = function(row, item, table, state, existing) {
 
     return false;
 }
+
+t2hui.runtable.build_added = function(item, col) {
+    col.text(t2hui.format_time(item.added));
+};
 
 t2hui.runtable.build_project = function(item, col) {
     var val = item.project;

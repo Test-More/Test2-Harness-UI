@@ -1,0 +1,186 @@
+Local SMOKE CHECK of the kit, not the measurement. Percona 8.0.46 from ~/dbs via QuickDB on the dev box under agent-test-lock (other agents active).
+setup: master imported demo/large, demo/moose, demo/coverage 4 times each (fresh ids). read and read2: two read passes on that database. write: scratch databases only.
+
+===== setup
+yath-ui bench, setup mode, 2026-12-03 00:14:51 PST
+server 8.0.46-37, master ba2fa52a, branch 11792506, 4 iterations (medians)
+rates are ops/s, except import (log lines/s) and sweep (runs/s). b/m is branch time / master time.
+
+path                               |  master ms      rate queries |  branch ms      rate queries |   b/m
+-----------------------------------------------------------------------------------------------------------
+import large                       |    21169.6    2562.7     991 |          -         -       - |     -
+                                     name lookups per import: master 27, branch -
+import moose                       |    13595.6    1693.3    8263 |          -         -       - |     -
+                                     name lookups per import: master 478, branch -
+import coverage                    |       66.9     866.7     101 |          -         -       - |     -
+                                     name lookups per import: master 16, branch -
+
+Index candidates (raw SQL in the branch shape; EXPLAIN plan and median ms):
+  C4 reporting(project_id, run_ord) for stats expensive_files n=25
+    without         0.2 ms
+      table=reporting type=ref key=reporting_b rows=48 filtered=3.33 Extra=Using index condition; Using where; Using temporary; Using filesort
+      table=test_files type=eq_ref key=PRIMARY rows=1 filtered=100.00 Extra=NULL
+    with            0.2 ms
+      table=reporting type=ref key=reporting_b rows=48 filtered=3.33 Extra=Using index condition; Using where; Using temporary; Using filesort
+      table=test_files type=eq_ref key=PRIMARY rows=1 filtered=100.00 Extra=NULL
+  C4 reporting(project_id, run_ord) for stats run_list n=25
+    without         0.1 ms
+      table=reporting type=ref key=reporting_b rows=48 filtered=33.33 Extra=Using index condition; Using where; Using temporary
+    with            0.1 ms
+      table=reporting type=ref key=reporting_b rows=48 filtered=33.33 Extra=Using index condition; Using where; Using temporary
+  C5 events(job_key, event_ord) for stream job events
+    without         0.0 ms
+      table=events type=ref key=event_job rows=2 filtered=10.00 Extra=Using index condition; Using where; Using filesort
+    with            0.1 ms
+      table=events type=ref key=bench_candidate rows=2 filtered=10.00 Extra=Using index condition; Using where
+  C6 runs(user_id, run_ord) for vague_run_search by user
+    without         0.0 ms
+      table=runs type=index key=run_ord rows=1 filtered=100.00 Extra=Using where; Backward index scan
+    with            0.0 ms
+      table=runs type=index key=run_ord rows=1 filtered=100.00 Extra=Using where; Backward index scan
+  C6 runs(project_id, added) for stream project first page
+    without         0.1 ms
+      table=runs type=ref key=run_projects rows=4 filtered=100.00 Extra=Using index condition; Using filesort
+    with            0.1 ms
+      table=runs type=ref key=bench_candidate rows=4 filtered=100.00 Extra=Using where; Backward index scan
+
+===== read
+yath-ui bench, read mode, 2026-12-03 00:17:19 PST
+server 8.0.46-37, master ba2fa52a, branch 11792506, 5 iterations (medians)
+picked: end_date=12/03/2026, project=large, runs_in_project=4, start_date=11/03/2026, username=bench
+rates are ops/s, except import (log lines/s) and sweep (runs/s). b/m is branch time / master time.
+
+path                               |  master ms      rate queries |  branch ms      rate queries |   b/m
+-----------------------------------------------------------------------------------------------------------
+stats run_list n=25                |        7.3     137.3      15 |        5.3     187.5      22 |  0.73
+stats run_list range               |        1.2     813.0       4 |        5.7     176.0      22 |  4.62
+stats coverage n=25                |        1.7     597.3       2 |        2.5     400.3       8 |  1.49
+stats coverage range               |        1.7     602.4       2 |        2.6     382.6       8 |  1.57
+stats uncovered n=25               |        1.7     600.2       2 |        2.7     366.7       8 |  1.64
+stats uncovered range              |        1.7     587.9       2 |        2.5     399.4       8 |  1.47
+stats user_summary n=25            |        1.3     790.5       2 |        3.0     335.1       9 |  2.36
+stats user_summary range           |        1.2     827.9       3 |        3.2     308.9       9 |  2.68
+stats expensive_users n=25         |        1.3     789.3       2 |        3.5     288.0       9 |  2.74
+stats expensive_users range        |        1.2     834.0       3 |        3.1     319.2       9 |  2.61
+stats expensive_files n=25         |        1.7     580.7       2 |        3.3     301.8       9 |  1.92
+stats expensive_files range        |        1.2     814.3       3 |        3.9     255.3       9 |  3.19
+stats expensive_subtests n=25      |        1.4     698.4       2 |        3.4     292.6       9 |  2.39
+stats expensive_subtests range     |        0.9    1074.1       3 |        3.8     261.5       9 |  4.11
+durations                          |        1.8     541.4       3 |        3.2     308.5       9 |  1.76
+durations median                   |        2.1     480.1       3 |        3.4     293.5       9 |  1.64
+recent                             |        5.7     174.4      15 |        5.4     183.9      21 |  0.95
+stream first page                  |     1926.7       0.5     229 |     1881.3       0.5     235 |  0.98
+stream run                         |       35.3      28.3      64 |       19.9      50.1     127 |  0.57
+stream job                         |      139.2       7.2       9 |       86.8      11.5      19 |  0.62
+coverage newest                    |          -         -       - |          -         -       - |     -
+run                                |        2.4     408.2       5 |        2.8     357.8      11 |  1.14
+job                                |        2.7     371.7       4 |        2.9     341.6      12 |  1.09
+event                              |        1.6     632.4       2 |        2.1     471.5       7 |  1.34
+lookup run                         |        2.0     503.0       4 |        2.7     374.9      10 |  1.34
+files                              |       25.9      38.6      58 |       12.0      83.4      37 |  0.46
+rerun                              |       13.7      73.0      29 |        4.1     242.7       8 |  0.30
+vague_run_search                   |        1.9     537.6       3 |        2.5     407.2       9 |  1.32
+
+Errors:
+  master coverage newest: status 404
+  branch coverage newest: status 404
+
+Connection per request (as the psgi files do) vs one connection kept (branch code, req/s):
+  recent                           per request     183.9   kept     395.7   queries 21 vs 15
+  stream first page                per request       0.5   kept       0.5   queries 235 vs 229
+
+Index candidates (raw SQL in the branch shape; EXPLAIN plan and median ms):
+  C4 reporting(project_id, run_ord) for stats expensive_files n=25
+    without         0.4 ms
+      table=reporting type=ref key=reporting_b rows=220 filtered=3.24 Extra=Using index condition; Using where; Using temporary; Using filesort
+      table=test_files type=eq_ref key=PRIMARY rows=1 filtered=100.00 Extra=NULL
+  C4 reporting(project_id, run_ord) for stats run_list n=25
+    without         0.2 ms
+      table=reporting type=ref key=reporting_b rows=220 filtered=33.33 Extra=Using index condition; Using where; Using temporary
+  C5 events(job_key, event_ord) for stream job events
+    without        56.1 ms
+      table=events type=ref key=event_job rows=2015 filtered=10.00 Extra=Using index condition; Using where; Using filesort
+  C6 runs(user_id, run_ord) for vague_run_search by user
+    without         0.0 ms
+      table=runs type=index key=run_ord rows=1 filtered=100.00 Extra=Using where; Backward index scan
+  C6 runs(project_id, added) for stream project first page
+    without         0.1 ms
+      table=runs type=ref key=run_projects rows=4 filtered=100.00 Extra=Using index condition; Using filesort
+
+===== read2
+yath-ui bench, read mode, 2026-12-03 00:18:35 PST
+server 8.0.46-37, master ba2fa52a, branch 11792506, 5 iterations (medians)
+picked: end_date=12/03/2026, project=large, runs_in_project=4, start_date=11/03/2026, username=bench
+rates are ops/s, except import (log lines/s) and sweep (runs/s). b/m is branch time / master time.
+
+path                               |  master ms      rate queries |  branch ms      rate queries |   b/m
+-----------------------------------------------------------------------------------------------------------
+stats run_list n=25                |        7.4     135.4      15 |        5.2     193.9      22 |  0.70
+stats run_list range               |        1.3     793.6       4 |        6.5     153.4      22 |  5.18
+stats coverage n=25                |        1.7     601.3       2 |        2.8     356.1       8 |  1.69
+stats coverage range               |        1.6     615.8       2 |        2.7     367.4       8 |  1.68
+stats uncovered n=25               |        1.7     605.8       2 |        2.7     366.3       8 |  1.65
+stats uncovered range              |        1.6     614.6       2 |        2.4     412.4       8 |  1.49
+stats user_summary n=25            |        1.3     786.8       2 |        2.7     366.6       9 |  2.15
+stats user_summary range           |        1.0    1024.5       3 |        3.2     308.2       9 |  3.32
+stats expensive_users n=25         |        1.1     933.5       2 |        2.6     384.9       9 |  2.43
+stats expensive_users range        |        0.9    1063.7       3 |        3.1     323.4       9 |  3.29
+stats expensive_files n=25         |        1.5     654.8       2 |        3.3     304.3       9 |  2.15
+stats expensive_files range        |        0.9    1070.5       3 |        3.6     279.5       9 |  3.83
+stats expensive_subtests n=25      |        1.4     722.0       2 |        3.1     322.4       9 |  2.24
+stats expensive_subtests range     |        0.9    1079.9       3 |        3.5     286.8       9 |  3.77
+durations                          |        1.9     539.7       3 |        2.9     342.6       9 |  1.58
+durations median                   |        2.3     438.2       3 |        3.1     319.5       9 |  1.37
+recent                             |        6.1     164.9      15 |        4.5     220.3      21 |  0.75
+stream first page                  |     1924.0       0.5     229 |     1878.2       0.5     235 |  0.98
+stream run                         |       33.1      30.2      64 |       20.2      49.4     127 |  0.61
+stream job                         |      134.6       7.4       9 |       87.0      11.5      19 |  0.65
+coverage newest                    |          -         -       - |          -         -       - |     -
+run                                |        3.7     271.7       5 |        2.7     365.5      11 |  0.74
+job                                |        2.3     426.8       4 |        2.9     339.2      12 |  1.26
+event                              |        1.6     643.9       2 |        2.1     471.3       7 |  1.37
+lookup run                         |        2.0     508.6       4 |        2.6     378.9      10 |  1.34
+files                              |       28.8      34.7      58 |       11.9      83.7      37 |  0.41
+rerun                              |       14.2      70.3      29 |        3.5     284.4       8 |  0.25
+vague_run_search                   |        2.2     451.0       3 |        2.3     437.8       9 |  1.03
+
+Errors:
+  master coverage newest: status 404
+  branch coverage newest: status 404
+
+Connection per request (as the psgi files do) vs one connection kept (branch code, req/s):
+  recent                           per request     220.3   kept     404.2   queries 21 vs 15
+  stream first page                per request       0.5   kept       0.5   queries 235 vs 229
+
+Index candidates (raw SQL in the branch shape; EXPLAIN plan and median ms):
+  C4 reporting(project_id, run_ord) for stats expensive_files n=25
+    without         0.4 ms
+      table=reporting type=ref key=reporting_b rows=220 filtered=3.24 Extra=Using index condition; Using where; Using temporary; Using filesort
+      table=test_files type=eq_ref key=PRIMARY rows=1 filtered=100.00 Extra=NULL
+  C4 reporting(project_id, run_ord) for stats run_list n=25
+    without         0.2 ms
+      table=reporting type=ref key=reporting_b rows=220 filtered=33.33 Extra=Using index condition; Using where; Using temporary
+  C5 events(job_key, event_ord) for stream job events
+    without        54.2 ms
+      table=events type=ref key=event_job rows=2015 filtered=10.00 Extra=Using index condition; Using where; Using filesort
+  C6 runs(user_id, run_ord) for vague_run_search by user
+    without         0.0 ms
+      table=runs type=index key=run_ord rows=1 filtered=100.00 Extra=Using where; Backward index scan
+  C6 runs(project_id, added) for stream project first page
+    without         0.1 ms
+      table=runs type=ref key=run_projects rows=4 filtered=100.00 Extra=Using index condition; Using filesort
+
+===== write
+yath-ui bench, write mode, 2026-12-03 00:19:50 PST
+server 8.0.46-37, master ba2fa52a, branch 11792506, 3 iterations (medians)
+rates are ops/s, except import (log lines/s) and sweep (runs/s). b/m is branch time / master time.
+
+path                               |  master ms      rate queries |  branch ms      rate queries |   b/m
+-----------------------------------------------------------------------------------------------------------
+import large                       |    20741.1    2615.7     991 |    20478.7    2649.2     789 |  0.99
+                                     name lookups per import: master 27, branch 27
+import moose                       |    13725.3    1677.3    8263 |    11275.6    2041.8    5377 |  0.82
+                                     name lookups per import: master 478, branch 478
+sync export (large run)            |       14.6      68.6       8 |       26.1      38.3      37 |  1.79
+sync import (large run)            |       22.8      43.9     328 |       24.6      40.7      47 |  1.08
+sweep all runs                     |    49194.7       0.1    9170 |    53996.1       0.1     104 |  1.10

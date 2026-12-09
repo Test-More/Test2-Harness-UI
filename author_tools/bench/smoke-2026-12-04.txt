@@ -1,0 +1,404 @@
+Local SMOKE CHECK of the kit, not the measurement. Percona 8.4.11 from ~/dbs via QuickDB on the dev box under agent-test-lock (other agents active).
+setup: master imported demo/large, demo/moose, demo/coverage 4 times each (fresh ids). read and read2: two read passes on that database as a SELECT-only user. write: scratch databases only.
+
+===== setup
+yath-ui bench, setup mode, 2026-12-04 15:18:55 PST
+server 8.4.11-12, innodb_buffer_pool_size 20 MB, max_allowed_packet 1 MB
+master ba2fa52a, branch 2b5f0e39, 4 iterations (medians)
+rates are ops/s, except import (log lines/s) and sweep (runs/s). b/m is branch time / master time.
+
+path                               |  master ms      rate queries |  branch ms      rate queries |   b/m
+-----------------------------------------------------------------------------------------------------------
+import large                       |    23361.8    2322.3     991 |          -         -       - |     -
+                                     name lookups per import: master 27, branch -
+import moose                       |    14660.0    1570.4    8263 |          -         -       - |     -
+                                     name lookups per import: master 478, branch -
+import coverage                    |       74.4     779.6     101 |          -         -       - |     -
+                                     name lookups per import: master 16, branch -
+
+Index candidates (raw SQL in the branch shape; EXPLAIN plan and median ms):
+  C4 reporting(project_id, run_ord) for stats expensive_files n=25
+    without         0.1 ms
+      table=reporting type=ref key=reporting_b rows=48 filtered=3.33 Extra=Using index condition; Using where; Using temporary; Using filesort
+      table=test_files type=eq_ref key=PRIMARY rows=1 filtered=100.00 Extra=NULL
+    with            0.1 ms
+      table=reporting type=ref key=reporting_b rows=48 filtered=3.33 Extra=Using index condition; Using where; Using temporary; Using filesort
+      table=test_files type=eq_ref key=PRIMARY rows=1 filtered=100.00 Extra=NULL
+  C4 reporting(project_id, run_ord) for stats run_list n=25
+    without         0.1 ms
+      table=reporting type=ref key=reporting_b rows=48 filtered=33.33 Extra=Using index condition; Using where; Using temporary
+    with            0.1 ms
+      table=reporting type=ref key=reporting_b rows=48 filtered=33.33 Extra=Using index condition; Using where; Using temporary
+  poll events(job_key, insert_ord) for running job events, first poll
+    without       148.2 ms
+      table=events type=ref key=event_job rows=12684 filtered=100.00 Extra=Using index condition; Using filesort
+    with           31.4 ms
+      table=events type=ref key=bench_candidate rows=12072 filtered=100.00 Extra=Using index condition
+  poll events(job_key, insert_ord) for running job events after a cursor
+    without       151.7 ms
+      table=events type=ref key=event_job rows=12684 filtered=46.91 Extra=Using index condition; Using where; Using filesort
+    with           31.2 ms
+      table=events type=range key=bench_candidate rows=12070 filtered=100.00 Extra=Using index condition
+  poll events(job_key, event_ord) for finished job top level events
+    without       150.3 ms
+      table=events type=ref key=event_job rows=12684 filtered=10.00 Extra=Using index condition; Using where; Using filesort
+    with           31.8 ms
+      table=events type=ref key=bench_candidate rows=12072 filtered=10.00 Extra=Using index condition; Using where
+  poll no index for job fields of every job in the run
+    without         7.9 ms
+      table=job_fields type=range key=job_key rows=3832 filtered=100.00 Extra=Using index condition; Using filesort
+  C6 runs(user_id, run_ord) for vague_run_search by user
+    without         0.0 ms
+      table=runs type=index key=run_ord rows=1 filtered=100.00 Extra=Using where; Backward index scan
+    with            0.0 ms
+      table=runs type=range key=bench_candidate rows=12 filtered=100.00 Extra=Using index condition; Using where; Backward index scan
+  C6 runs(project_id, run_ord) for project run list first page
+    without         0.1 ms
+      table=runs type=ref key=run_projects rows=4 filtered=100.00 Extra=Using index condition; Using filesort
+    with            0.1 ms
+      table=runs type=ref key=bench_candidate rows=4 filtered=100.00 Extra=Using where; Backward index scan
+  sweep no index for sweeper binaries of every job in the run
+    without         0.6 ms
+      table=binaries type=index key=binaries_event rows=1 filtered=100.00 Extra=Using index
+      table=events type=eq_ref key=PRIMARY rows=1 filtered=24.93 Extra=Using where
+  filter run_fields(name, raw(191)) for run list by machine
+    without         0.1 ms
+      table=run_fields type=ref key=run_fields_name rows=1 filtered=100.00 Extra=Using where; Using temporary; Using filesort
+      table=runs type=eq_ref key=PRIMARY rows=1 filtered=100.00 Extra=NULL
+    with            0.0 ms
+      table=run_fields type=ref key=run_fields_name rows=1 filtered=100.00 Extra=Using where; Using temporary; Using filesort
+      table=runs type=eq_ref key=PRIMARY rows=1 filtered=100.00 Extra=NULL
+  filter run_fields(name, raw(191)) for machine search
+    without         0.0 ms
+      table=run_fields type=ref key=run_fields_name rows=1 filtered=100.00 Extra=Using where; Using temporary; Using filesort
+    with            0.0 ms
+      table=run_fields type=ref key=run_fields_name rows=1 filtered=100.00 Extra=Using where; Using temporary; Using filesort
+  filter no index for machine suggestions from the newest runs
+    without         0.0 ms
+      table=run_fields type=ref key=run_fields_name rows=1 filtered=100.00 Extra=Using where
+  filter run_fields(name, raw(191)) for run list by branch
+    without         0.0 ms
+      table=run_fields type=ref key=run_fields_name rows=1 filtered=100.00 Extra=Using where; Using temporary; Using filesort
+      table=runs type=eq_ref key=PRIMARY rows=1 filtered=100.00 Extra=NULL
+    with            0.0 ms
+      table=run_fields type=ref key=run_fields_name rows=1 filtered=100.00 Extra=Using where; Using temporary; Using filesort
+      table=runs type=eq_ref key=PRIMARY rows=1 filtered=100.00 Extra=NULL
+  filter run_fields(name, raw(191)) for branch search
+    without         0.0 ms
+      table=run_fields type=ref key=run_fields_name rows=1 filtered=100.00 Extra=Using where; Using temporary; Using filesort
+    with            0.0 ms
+      table=run_fields type=ref key=run_fields_name rows=1 filtered=100.00 Extra=Using where; Using temporary; Using filesort
+  filter no index for branch suggestions from the newest runs
+    without         0.0 ms
+      table=run_fields type=ref key=run_fields_name rows=1 filtered=100.00 Extra=Using where
+  filter runs(user_id, run_ord) for run list by user
+    without         0.0 ms
+      table=users type=const key=username rows=1 filtered=100.00 Extra=Using index; Using filesort
+      table=runs type=ALL key=NULL rows=8 filtered=100.00 Extra=Using where
+    with            0.0 ms
+      table=users type=const key=username rows=1 filtered=100.00 Extra=Using index; Using filesort
+      table=runs type=ALL key=NULL rows=8 filtered=100.00 Extra=Using where
+  filter no index for user search
+    without         0.0 ms
+      table=users type=index key=username rows=1 filtered=100.00 Extra=Using where; Using index
+  filter no index for newest runs for suggestions
+    without         0.0 ms
+      table=runs type=ALL key=NULL rows=8 filtered=100.00 Extra=Using filesort
+  filter no index for from date to run_ord
+    without         0.0 ms
+      table=runs type=ALL key=NULL rows=8 filtered=33.33 Extra=Using where; Using filesort
+  filter no index for to date to run_ord
+    without         0.0 ms
+      table=runs type=ALL key=NULL rows=8 filtered=33.33 Extra=Using where; Using filesort
+
+===== read
+yath-ui bench, read mode, 2026-12-04 15:21:39 PST
+server 8.4.11-12, innodb_buffer_pool_size 20 MB, max_allowed_packet 1 MB
+master ba2fa52a, branch 2b5f0e39, 5 iterations (medians)
+picked: coverage_project=project-1, project=project-1, runs_in_project=4, username=user-1
+rates are ops/s, except import (log lines/s) and sweep (runs/s). b/m is branch time / master time.
+
+path                               |  master ms      rate queries |  branch ms      rate queries |   b/m
+-----------------------------------------------------------------------------------------------------------
+stats run_list n=25                |        5.7     174.2      15 |        4.5     222.0      10 |  0.78
+stats run_list range               |        1.2     811.0       4 |        4.4     228.8      10 |  3.54
+stats coverage n=25                |        1.7     588.3       2 |        2.7     376.9       5 |  1.56
+stats coverage range               |        1.6     613.5       2 |        2.6     388.2       5 |  1.58
+stats uncovered n=25               |        1.6     615.4       2 |        2.5     403.4       5 |  1.53
+stats uncovered range              |        1.6     622.2       2 |        2.5     404.2       5 |  1.54
+stats user_summary n=25            |        1.0     970.9       2 |        2.5     402.1       6 |  2.41
+stats user_summary range           |        0.9    1109.6       3 |        2.9     343.9       6 |  3.23
+stats expensive_users n=25         |        1.0    1023.5       2 |        2.5     401.1       6 |  2.55
+stats expensive_users range        |        0.9    1081.0       3 |        3.1     323.9       6 |  3.34
+stats expensive_files n=25         |        1.1     896.0       2 |        2.7     365.6       6 |  2.45
+stats expensive_files range        |        1.0     956.1       3 |        3.4     298.1       6 |  3.21
+stats expensive_subtests n=25      |        1.1     876.4       2 |        2.8     360.3       6 |  2.43
+stats expensive_subtests range     |        0.9    1119.7       3 |        3.4     292.1       6 |  3.83
+durations                          |        1.5     658.3       3 |        2.8     351.4       6 |  1.87
+durations median                   |        1.5     655.3       3 |        3.3     302.9       6 |  2.16
+recent                             |        6.1     163.8      15 |        3.7     271.8       9 |  0.60
+live: run list first page          |     1715.5       0.6     225 |        4.7     211.7       8 |  0.00
+live: run view                     |       12.4      80.7      18 |        5.3     187.2      17 |  0.43
+live: job view                     |        9.1     109.8       8 |        4.4     227.7      13 |  0.48
+coverage newest                    |       21.5      46.4      69 |        3.6     275.6       6 |  0.17
+run                                |        2.3     426.1       5 |        2.9     347.6       8 |  1.23
+job                                |        1.7     577.6       3 |        2.5     393.4       6 |  1.47
+event                              |        1.6     630.4       2 |        2.2     464.5       4 |  1.36
+lookup run                         |        2.0     505.6       4 |        2.8     354.6       7 |  1.43
+files                              |        6.2     160.3      11 |        3.4     295.7       7 |  0.54
+rerun                              |        3.9     259.5       6 |        2.3     435.9       5 |  0.60
+vague_run_search                   |        1.8     561.1       3 |        2.2     461.7       6 |  1.22
+
+Connection per request (as master's psgi files do) vs one connection kept (branch code, req/s):
+  recent                           per request     271.8   kept     580.0   queries 9 vs 6
+  live: run list first page        per request     211.7   kept     406.8   queries 8 vs 5
+
+Tables (estimated rows, data and index size):
+  api_keys                                0 rows       0 MB data       0 MB index
+  bench_kit_marker                        1 rows       0 MB data       0 MB index
+  binaries                                0 rows       0 MB data       0 MB index
+  coverage                                0 rows       0 MB data       0 MB index
+  coverage_manager                        0 rows       0 MB data       0 MB index
+  email                                   0 rows       0 MB data       0 MB index
+  email_verification_codes                0 rows       0 MB data       0 MB index
+  events                             292074 rows     412 MB data      59 MB index
+  hosts                                   0 rows       0 MB data       0 MB index
+  job_fields                          15540 rows       4 MB data       1 MB index
+  jobs                                 1622 rows       3 MB data       0 MB index
+  log_files                               0 rows       0 MB data       0 MB index
+  permissions                             0 rows       0 MB data       0 MB index
+  primary_email                           0 rows       0 MB data       0 MB index
+  projects                                0 rows       0 MB data       0 MB index
+  reporting                            2113 rows       0 MB data       2 MB index
+  resource_batch                          0 rows       0 MB data       0 MB index
+  resources                               0 rows       0 MB data       0 MB index
+  run_fields                              0 rows       0 MB data       0 MB index
+  runs                                    8 rows       0 MB data       0 MB index
+  session_hosts                           0 rows       0 MB data       0 MB index
+  sessions                                0 rows       0 MB data       0 MB index
+  source_files                            0 rows       0 MB data       0 MB index
+  source_subs                             0 rows       0 MB data       0 MB index
+  sweeps                                  0 rows       0 MB data       0 MB index
+  test_files                            505 rows       0 MB data       0 MB index
+  users                                   0 rows       0 MB data       0 MB index
+
+Index candidates (raw SQL in the branch shape; EXPLAIN plan and median ms):
+  C4 reporting(project_id, run_ord) for stats expensive_files n=25
+    without         0.1 ms
+      table=reporting type=ref key=reporting_b rows=48 filtered=3.33 Extra=Using index condition; Using where; Using temporary; Using filesort
+      table=test_files type=eq_ref key=PRIMARY rows=1 filtered=100.00 Extra=NULL
+  C4 reporting(project_id, run_ord) for stats run_list n=25
+    without         0.1 ms
+      table=reporting type=ref key=reporting_b rows=48 filtered=33.33 Extra=Using index condition; Using where; Using temporary
+  poll events(job_key, insert_ord) for running job events, first poll
+    without       151.0 ms
+      table=events type=ref key=event_job rows=12684 filtered=100.00 Extra=Using index condition; Using filesort
+  poll events(job_key, insert_ord) for running job events after a cursor
+    without       149.9 ms
+      table=events type=ref key=event_job rows=12684 filtered=46.91 Extra=Using index condition; Using where; Using filesort
+  poll events(job_key, event_ord) for finished job top level events
+    without       151.5 ms
+      table=events type=ref key=event_job rows=12684 filtered=10.00 Extra=Using index condition; Using where; Using filesort
+  poll no index for job fields of every job in the run
+    without         7.9 ms
+      table=job_fields type=range key=job_key rows=3832 filtered=100.00 Extra=Using index condition; Using filesort
+  C6 runs(user_id, run_ord) for vague_run_search by user
+    without         0.0 ms
+      table=runs type=index key=run_ord rows=1 filtered=100.00 Extra=Using where; Backward index scan
+  C6 runs(project_id, run_ord) for project run list first page
+    without         0.1 ms
+      table=runs type=ref key=run_projects rows=4 filtered=100.00 Extra=Using index condition; Using filesort
+  sweep no index for sweeper binaries of every job in the run
+    without         0.6 ms
+      table=binaries type=index key=binaries_event rows=1 filtered=100.00 Extra=Using index
+      table=events type=eq_ref key=PRIMARY rows=1 filtered=24.93 Extra=Using where
+  filter run_fields(name, raw(191)) for run list by machine
+    without         0.0 ms
+      table=run_fields type=ref key=run_fields_name rows=1 filtered=100.00 Extra=Using where; Using temporary; Using filesort
+      table=runs type=eq_ref key=PRIMARY rows=1 filtered=100.00 Extra=NULL
+  filter run_fields(name, raw(191)) for machine search
+    without         0.0 ms
+      table=run_fields type=ref key=run_fields_name rows=1 filtered=100.00 Extra=Using where; Using temporary; Using filesort
+  filter no index for machine suggestions from the newest runs
+    without         0.0 ms
+      table=run_fields type=ref key=run_fields_name rows=1 filtered=100.00 Extra=Using where
+  filter run_fields(name, raw(191)) for run list by branch
+    without         0.0 ms
+      table=run_fields type=ref key=run_fields_name rows=1 filtered=100.00 Extra=Using where; Using temporary; Using filesort
+      table=runs type=eq_ref key=PRIMARY rows=1 filtered=100.00 Extra=NULL
+  filter run_fields(name, raw(191)) for branch search
+    without         0.0 ms
+      table=run_fields type=ref key=run_fields_name rows=1 filtered=100.00 Extra=Using where; Using temporary; Using filesort
+  filter no index for branch suggestions from the newest runs
+    without         0.1 ms
+      table=run_fields type=ref key=run_fields_name rows=1 filtered=100.00 Extra=Using where
+  filter runs(user_id, run_ord) for run list by user
+    without         0.0 ms
+      table=users type=const key=username rows=1 filtered=100.00 Extra=Using index; Using filesort
+      table=runs type=ref key=run_user rows=12 filtered=100.00 Extra=NULL
+  filter no index for user search
+    without         0.0 ms
+      table=users type=index key=username rows=1 filtered=100.00 Extra=Using where; Using index
+  filter no index for newest runs for suggestions
+    without         0.0 ms
+      table=runs type=ALL key=NULL rows=12 filtered=100.00 Extra=Using filesort
+  filter no index for from date to run_ord
+    without         0.0 ms
+      table=runs type=ALL key=NULL rows=12 filtered=33.33 Extra=Using where; Using filesort
+  filter no index for to date to run_ord
+    without         0.0 ms
+      table=runs type=ALL key=NULL rows=12 filtered=33.33 Extra=Using where; Using filesort
+
+===== read2
+yath-ui bench, read mode, 2026-12-04 15:22:04 PST
+server 8.4.11-12, innodb_buffer_pool_size 20 MB, max_allowed_packet 1 MB
+master ba2fa52a, branch 2b5f0e39, 5 iterations (medians)
+picked: coverage_project=project-1, project=project-1, runs_in_project=4, username=user-1
+rates are ops/s, except import (log lines/s) and sweep (runs/s). b/m is branch time / master time.
+
+path                               |  master ms      rate queries |  branch ms      rate queries |   b/m
+-----------------------------------------------------------------------------------------------------------
+stats run_list n=25                |        5.8     173.3      15 |        4.6     219.6      10 |  0.79
+stats run_list range               |        1.3     763.9       4 |        4.9     202.2      10 |  3.78
+stats coverage n=25                |        1.6     611.2       2 |        2.9     348.5       5 |  1.75
+stats coverage range               |        1.6     623.4       2 |        2.8     351.0       5 |  1.78
+stats uncovered n=25               |        1.6     627.4       2 |        2.7     366.6       5 |  1.71
+stats uncovered range              |        1.6     623.4       2 |        2.7     366.8       5 |  1.70
+stats user_summary n=25            |        1.1     942.5       2 |        3.0     333.3       6 |  2.83
+stats user_summary range           |        0.9    1114.9       3 |        3.0     337.4       6 |  3.30
+stats expensive_users n=25         |        1.0    1011.2       2 |        2.5     400.6       6 |  2.52
+stats expensive_users range        |        0.9    1109.9       3 |        3.6     274.3       6 |  4.05
+stats expensive_files n=25         |        1.1     927.5       2 |        2.7     365.9       6 |  2.53
+stats expensive_files range        |        0.9    1097.7       3 |        3.1     325.9       6 |  3.37
+stats expensive_subtests n=25      |        1.1     918.4       2 |        2.8     357.4       6 |  2.57
+stats expensive_subtests range     |        0.9    1156.1       3 |        3.2     315.6       6 |  3.66
+durations                          |        1.5     674.8       3 |        2.6     380.2       6 |  1.77
+durations median                   |        1.6     620.7       3 |        2.7     370.5       6 |  1.68
+recent                             |        5.6     179.9      15 |        3.7     272.5       9 |  0.66
+live: run list first page          |     1715.7       0.6     225 |        4.4     229.1       8 |  0.00
+live: run view                     |       12.7      78.7      18 |        5.5     183.2      17 |  0.43
+live: job view                     |        9.1     110.3       8 |        4.9     203.6      13 |  0.54
+coverage newest                    |       21.8      45.9      69 |        3.6     280.9       6 |  0.16
+run                                |        2.4     423.4       5 |        3.3     306.8       8 |  1.38
+job                                |        1.7     572.1       3 |        2.4     420.0       6 |  1.36
+event                              |        1.6     632.9       2 |        2.2     463.4       4 |  1.37
+lookup run                         |        2.0     508.9       4 |        2.9     344.8       7 |  1.48
+files                              |        6.2     161.5      11 |        3.4     296.8       7 |  0.54
+rerun                              |        4.0     253.0       6 |        2.4     414.8       5 |  0.61
+vague_run_search                   |        2.1     479.6       3 |        2.2     449.8       6 |  1.07
+
+Connection per request (as master's psgi files do) vs one connection kept (branch code, req/s):
+  recent                           per request     272.5   kept     565.0   queries 9 vs 6
+  live: run list first page        per request     229.1   kept     394.2   queries 8 vs 5
+
+Tables (estimated rows, data and index size):
+  api_keys                                0 rows       0 MB data       0 MB index
+  bench_kit_marker                        0 rows       0 MB data       0 MB index
+  binaries                                0 rows       0 MB data       0 MB index
+  coverage                                0 rows       0 MB data       0 MB index
+  coverage_manager                        0 rows       0 MB data       0 MB index
+  email                                   0 rows       0 MB data       0 MB index
+  email_verification_codes                0 rows       0 MB data       0 MB index
+  events                             292074 rows     412 MB data      59 MB index
+  hosts                                   0 rows       0 MB data       0 MB index
+  job_fields                          15540 rows       4 MB data       1 MB index
+  jobs                                 1714 rows       3 MB data       0 MB index
+  log_files                               0 rows       0 MB data       0 MB index
+  permissions                             0 rows       0 MB data       0 MB index
+  primary_email                           0 rows       0 MB data       0 MB index
+  projects                                0 rows       0 MB data       0 MB index
+  reporting                            2113 rows       0 MB data       2 MB index
+  resource_batch                          0 rows       0 MB data       0 MB index
+  resources                               0 rows       0 MB data       0 MB index
+  run_fields                              0 rows       0 MB data       0 MB index
+  runs                                   12 rows       0 MB data       0 MB index
+  session_hosts                           0 rows       0 MB data       0 MB index
+  sessions                                0 rows       0 MB data       0 MB index
+  source_files                            0 rows       0 MB data       0 MB index
+  source_subs                             4 rows       0 MB data       0 MB index
+  sweeps                                  0 rows       0 MB data       0 MB index
+  test_files                            505 rows       0 MB data       0 MB index
+  users                                   0 rows       0 MB data       0 MB index
+
+Index candidates (raw SQL in the branch shape; EXPLAIN plan and median ms):
+  C4 reporting(project_id, run_ord) for stats expensive_files n=25
+    without         0.1 ms
+      table=reporting type=ref key=reporting_b rows=48 filtered=3.33 Extra=Using index condition; Using where; Using temporary; Using filesort
+      table=test_files type=eq_ref key=PRIMARY rows=1 filtered=100.00 Extra=NULL
+  C4 reporting(project_id, run_ord) for stats run_list n=25
+    without         0.1 ms
+      table=reporting type=ref key=reporting_b rows=48 filtered=33.33 Extra=Using index condition; Using where; Using temporary
+  poll events(job_key, insert_ord) for running job events, first poll
+    without       151.1 ms
+      table=events type=ref key=event_job rows=12684 filtered=100.00 Extra=Using index condition; Using filesort
+  poll events(job_key, insert_ord) for running job events after a cursor
+    without       150.8 ms
+      table=events type=ref key=event_job rows=12684 filtered=46.91 Extra=Using index condition; Using where; Using filesort
+  poll events(job_key, event_ord) for finished job top level events
+    without       148.1 ms
+      table=events type=ref key=event_job rows=12684 filtered=10.00 Extra=Using index condition; Using where; Using filesort
+  poll no index for job fields of every job in the run
+    without         7.9 ms
+      table=job_fields type=range key=job_key rows=3832 filtered=100.00 Extra=Using index condition; Using filesort
+  C6 runs(user_id, run_ord) for vague_run_search by user
+    without         0.0 ms
+      table=runs type=index key=run_ord rows=1 filtered=100.00 Extra=Using where; Backward index scan
+  C6 runs(project_id, run_ord) for project run list first page
+    without         0.1 ms
+      table=runs type=ref key=run_projects rows=4 filtered=100.00 Extra=Using index condition; Using filesort
+  sweep no index for sweeper binaries of every job in the run
+    without         0.6 ms
+      table=binaries type=index key=binaries_event rows=1 filtered=100.00 Extra=Using index
+      table=events type=eq_ref key=PRIMARY rows=1 filtered=24.93 Extra=Using where
+  filter run_fields(name, raw(191)) for run list by machine
+    without         0.0 ms
+      table=run_fields type=ref key=run_fields_name rows=1 filtered=100.00 Extra=Using where; Using temporary; Using filesort
+      table=runs type=eq_ref key=PRIMARY rows=1 filtered=100.00 Extra=NULL
+  filter run_fields(name, raw(191)) for machine search
+    without         0.0 ms
+      table=run_fields type=ref key=run_fields_name rows=1 filtered=100.00 Extra=Using where; Using temporary; Using filesort
+  filter no index for machine suggestions from the newest runs
+    without         0.0 ms
+      table=run_fields type=ref key=run_fields_name rows=1 filtered=100.00 Extra=Using where
+  filter run_fields(name, raw(191)) for run list by branch
+    without         0.0 ms
+      table=run_fields type=ref key=run_fields_name rows=1 filtered=100.00 Extra=Using where; Using temporary; Using filesort
+      table=runs type=eq_ref key=PRIMARY rows=1 filtered=100.00 Extra=NULL
+  filter run_fields(name, raw(191)) for branch search
+    without         0.0 ms
+      table=run_fields type=ref key=run_fields_name rows=1 filtered=100.00 Extra=Using where; Using temporary; Using filesort
+  filter no index for branch suggestions from the newest runs
+    without         0.0 ms
+      table=run_fields type=ref key=run_fields_name rows=1 filtered=100.00 Extra=Using where
+  filter runs(user_id, run_ord) for run list by user
+    without         0.0 ms
+      table=users type=const key=username rows=1 filtered=100.00 Extra=Using index; Using filesort
+      table=runs type=ref key=run_user rows=12 filtered=100.00 Extra=NULL
+  filter no index for user search
+    without         0.0 ms
+      table=users type=index key=username rows=1 filtered=100.00 Extra=Using where; Using index
+  filter no index for newest runs for suggestions
+    without         0.0 ms
+      table=runs type=ALL key=NULL rows=12 filtered=100.00 Extra=Using filesort
+  filter no index for from date to run_ord
+    without         0.0 ms
+      table=runs type=ALL key=NULL rows=12 filtered=33.33 Extra=Using where; Using filesort
+  filter no index for to date to run_ord
+    without         0.0 ms
+      table=runs type=ALL key=NULL rows=12 filtered=33.33 Extra=Using where; Using filesort
+
+===== write
+yath-ui bench, write mode, 2026-12-04 15:22:30 PST
+server 8.4.11-12, innodb_buffer_pool_size 20 MB, max_allowed_packet 1 MB
+master ba2fa52a, branch 2b5f0e39, 3 iterations (medians)
+rates are ops/s, except import (log lines/s) and sweep (runs/s). b/m is branch time / master time.
+
+path                               |  master ms      rate queries |  branch ms      rate queries |   b/m
+-----------------------------------------------------------------------------------------------------------
+import large                       |    22875.2    2371.7     991 |    21092.4    2572.1     599 |  0.92
+                                     name lookups per import: master 27, branch 27
+import moose                       |    14569.8    1580.1    8263 |    12224.3    1883.3    4891 |  0.84
+                                     name lookups per import: master 478, branch 478
+sync export (large run)            |        5.8     172.0       8 |       27.0      37.0      37 |  4.64
+sync import (large run)            |       22.2      45.0     328 |       28.1      35.6      39 |  1.27
+sweep all runs                     |    68619.6       0.1    9170 |    47397.7       0.1     153 |  0.69

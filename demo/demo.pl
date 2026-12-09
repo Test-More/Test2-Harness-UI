@@ -1,34 +1,28 @@
 use strict;
 use warnings;
 
-BEGIN {$ENV{T2_HARNESS_UI_ENV} = 'dev'}
-
-use Test2::Harness::UI::Util qw/dbd_driver qdb_driver/;
+BEGIN { $ENV{T2_HARNESS_UI_ENV} = 'dev' }
 
 use lib 'lib';
 use DBIx::QuickDB;
 use Test2::Harness::UI::Config;
-use IO::Compress::Bzip2     qw($Bzip2Error bzip2);
-use IO::Uncompress::Bunzip2 qw($Bunzip2Error);
-use Test2::Harness::Util::JSON qw/encode_json decode_json/;
-use Test2::Util qw/pkg_to_file/;
-use Test2::Harness::UI::UUID qw/gen_uuid/;
+use Test2::Harness::UI::ORM;
+use Test2::Harness::UI::ORM::Table::User;
 
 use POSIX ":sys_wait_h";
 
-my ($schema) = @ARGV;
+my ($driver) = @ARGV;
 
-$schema //= 'PostgreSQL';
-require(pkg_to_file("Test2::Harness::UI::Schema::$schema"));
+$driver //= 'PostgreSQL';
 
-my $db = DBIx::QuickDB->build_db(harness_ui => {driver => qdb_driver($schema), dbd_driver => dbd_driver($schema)});
+my %spec = (driver => $driver);
+$spec{dbd_driver} = 'DBD::MariaDB' if $driver =~ m/^(?:MySQL|MariaDB|Percona|MySQLCom)$/;
+
+my $db = DBIx::QuickDB->build_db(harness_ui => \%spec);
 
 $SIG{INT} = sub { $db = undef; exit 255 };
 
-my $dbh = $db->connect('quickdb', AutoCommit => 1, RaiseError => 1);
-$dbh->do('CREATE DATABASE harness_ui') or die "Could not create db " . $dbh->errstr;
-
-$db->load_sql(harness_ui => 'share/schema/' . $schema . '.sql');
+$db->connect('quickdb', AutoCommit => 1, RaiseError => 1)->do('CREATE DATABASE harness_ui') unless $driver eq 'SQLite';
 
 my $dsn = $db->connect_string('harness_ui');
 print "DBI_DSN: $dsn\n";
@@ -37,14 +31,17 @@ $ENV{HARNESS_UI_DSN} = $dsn;
 
 my $config = Test2::Harness::UI::Config->new(
     dbi_dsn     => $dsn,
-    dbi_user    => '',
-    dbi_pass    => '',
+    dbi_user    => $db->username // '',
+    dbi_pass    => $db->password // '',
     single_user => 1,
     show_user   => 1,
     email       => 'exodist7@gmail.com',
 );
 
-my $user = $config->schema->resultset('User')->create({username => 'root', password => 'root', realname => 'root', user_id => gen_uuid()});
+Test2::Harness::UI::ORM->build_schema(credentials => {dsn => $dsn, user => $config->dbi_user, pass => $config->dbi_pass});
+
+my $orm  = $config->orm;
+my $user = $orm->insert(users => {username => 'root', realname => 'root', Test2::Harness::UI::ORM::Table::User->password_fields('root')});
 
 my %projects;
 #for my $file (qw/moose.jsonl.bz2/) {
@@ -69,38 +66,38 @@ sub load_file {
     $project //= "oops";
 
     unless ($projects{$project}) {
-        my $p = $config->schema->resultset('Project')->create({name => $project, project_id => gen_uuid()});
-        $projects{$project} = $p;
+        $projects{$project} = $orm->insert(projects => {name => $project});
     }
 
-    my $logfile = $config->schema->resultset('LogFile')->create({
-        log_file_id => gen_uuid(),
-        name        => $file,
-        local_file  => $file =~ m{^/} ? $file : "./demo/$file",
-    });
+    my $logfile = $orm->insert(
+        log_files => {
+            name       => $file,
+            local_file => $file =~ m{^/} ? $file : "./demo/$file",
+        },
+    );
 
-    my $run = $config->schema->resultset('Run')->create({
-        run_id     => gen_uuid(),
-        user_id    => $user->user_id,
-        mode       => 'complete',
-        buffer     => 'job',
-        status     => 'pending',
-        project_id => $projects{$project}->project_id,
+    my $run = $orm->insert(
+        runs => {
+            user_id    => $user->field('user_id'),
+            mode       => 'complete',
+            buffer     => 'job',
+            status     => 'pending',
+            project_id => $projects{$project}->field('project_id'),
 
-        log_file_id => $logfile->log_file_id,
-    });
+            log_file_id => $logfile->field('log_file_id'),
+        },
+    );
 
     return $run;
 }
 
-$ENV{YATH_UI_SCHEMA} = $schema;
 my %commands = (
-    importer1 => [$^X, '-Ilib', 'scripts/yath-ui-importer.pl', $dsn, "", "", int(rand(1000))],
-    importer2 => [$^X, '-Ilib', 'scripts/yath-ui-importer.pl', $dsn, "", "", int(rand(1000))],
-    importer3 => [$^X, '-Ilib', 'scripts/yath-ui-importer.pl', $dsn, "", "", int(rand(1000))],
-    importer4 => [$^X, '-Ilib', 'scripts/yath-ui-importer.pl', $dsn, "", "", int(rand(1000))],
-    importer5 => [$^X, '-Ilib', 'scripts/yath-ui-importer.pl', $dsn, "", "", int(rand(1000))],
-    starman  => ['starman', '-Ilib', '--port', 8081, '--workers', 20, './demo/demo.psgi'],
+    importer1 => [$^X,       '-Ilib', 'scripts/yath-ui-importer.pl', $dsn, "",          "", int(rand(1000))],
+    importer2 => [$^X,       '-Ilib', 'scripts/yath-ui-importer.pl', $dsn, "",          "", int(rand(1000))],
+    importer3 => [$^X,       '-Ilib', 'scripts/yath-ui-importer.pl', $dsn, "",          "", int(rand(1000))],
+    importer4 => [$^X,       '-Ilib', 'scripts/yath-ui-importer.pl', $dsn, "",          "", int(rand(1000))],
+    importer5 => [$^X,       '-Ilib', 'scripts/yath-ui-importer.pl', $dsn, "",          "", int(rand(1000))],
+    starman   => ['starman', '-Ilib', '--port',                      8081, '--workers', 20, './demo/demo.psgi'],
 );
 my $start = $$;
 my %pids;
@@ -131,7 +128,6 @@ while (1) {
     last unless $start == $$;
 
     print "DBI_DSN: $dsn\n";
-
 
     chomp(my $in = <>);
     $in ||= 'starman';

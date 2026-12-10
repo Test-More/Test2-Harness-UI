@@ -1,0 +1,169 @@
+=pod
+
+=encoding UTF-8
+
+=head1 NAME
+
+Module::Name - One-line summary.
+
+=head1 DESCRIPTION
+
+Brief 1-4 sentences explaining the module.
+
+=head1 SYNOPSIS
+
+    use Module::Name;
+
+    my $thing = Module::Name->new(...);
+
+Lead with code: examples first, words only where the code does not show
+enough. End with C<For more details see L<...>.> when a manual covers the
+module. A project with a shared documentation schema links it here, and its
+examples use that schema.
+
+A module internal to the distribution has a one-line DESCRIPTION saying so,
+no SYNOPSIS, and no examples.
+
+=head1 ATTRIBUTES AND METHODS
+
+A simple accessor gets one C<=item> per form it has, and one sentence that
+says what it returns, such as "Returns the name of the table as a string."
+An accessor that returns an object or a data structure names what it
+returns and anything it does to get it, such as "Returns the current
+L<Some::Connection>, making a new connection if there is none for this
+process."
+
+=over 4
+
+=item $val = $obj->attribute
+
+=item $obj->attribute($val)
+
+Returns the attribute's value. Given a value, sets it first.
+
+B<NOTES:>
+
+=over 4
+
+=item 1.
+
+Add NOTES only when the method has caveats. Keep each note to one brief
+sentence.
+
+=back
+
+NOTES lists number their items: C<=item 1.> alone on its line, then the
+note as its own paragraph. Notes can then be named by number, and they do
+not render bold.
+
+Any other method gets at most 3 C<=item> lines (the two most common forms,
+then a generic one), and only as many as it needs. List the ordered
+arguments and the required named ones, or C<%OPTS> past 5 arguments. After
+the C<=item> lines come 1-2 plain sentences on what it does, then the
+Arguments list, then examples. Give an
+Arguments list only where the C<=item> line and the example leave something
+unclear: optional or named arguments, defaults, accepted shapes, or more than
+two arguments. One obvious argument needs none. Give one
+example per argument that changes what the method does in a way that is not
+obvious, each with a 1-2 sentence note.
+
+The Arguments list numbers the ordered arguments (C<=item 1.> alone on its
+line, then the argument as its own paragraph) and bullets the named ones
+(C<=item * name =E<gt> $x - ...> on one line), in two lists, ordered first.
+POD cannot mix numbers and bullets in one list. Neither form renders bold.
+
+=item $ret = $obj->method($ordered1, $ordered2, named1 => $x, named2 => $y, ...)
+
+What it does, in 1-2 sentences.
+
+B<Arguments:>
+
+=over 4
+
+=item 1.
+
+$ordered1 - Required: Name.
+
+=item 2.
+
+$ordered2 - Required: Instance of L<Foo::Bar>.
+
+=back
+
+=over 4
+
+=item * named1 => $x - Optional: Instance of L<X::X>.
+
+=item * named2 => $y - Optional: What it changes.
+
+=back
+
+    my $ret = $obj->method('name', $bar);
+
+B<NOTES:>
+
+=over 4
+
+=item 1.
+
+Add NOTES only when something may trip the reader up.
+
+=back
+
+=back
+
+A role puts the methods a consuming class must write under its own
+subheading, after the methods the role provides:
+
+=head2 REQUIRED METHODS
+
+=over 4
+
+=item $ret = $obj->required_method($arg)
+
+What the role calls it for, and what it must return.
+
+=back
+
+=head1 EXPORTS
+
+Document exports the same way as methods, without C<< $obj-> >>. Drop this
+section when nothing is exported.
+
+=over 4
+
+=item $ret = function($arg)
+
+=back
+
+=head1 SOURCE
+
+The source code repository for Test2-Harness-UI can be found at
+L<https://github.com/Test-More/Test2-Harness-UI/>.
+
+=head1 MAINTAINERS
+
+=over 4
+
+=item Chad Granum E<lt>exodist7@gmail.comE<gt>
+
+=back
+
+=head1 AUTHORS
+
+=over 4
+
+=item Chad Granum E<lt>exodist7@gmail.comE<gt>
+
+=back
+
+=head1 COPYRIGHT
+
+Copyright Chad Granum E<lt>exodist7@gmail.comE<gt>.
+
+This program is free software; you can redistribute it and/or
+modify it under the same terms as Perl itself.
+
+See L<https://dev.perl.org/licenses/>
+
+=cut

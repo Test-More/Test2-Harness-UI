@@ -1,7 +1,7 @@
 use strict;
 use warnings;
 
-our $VERSION = '0.000151';
+our $VERSION = '0.001000';
 
 use DBI;
 use DBIx::QuickORM::DSL ();

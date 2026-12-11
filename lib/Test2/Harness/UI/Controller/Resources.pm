@@ -2,7 +2,7 @@ package Test2::Harness::UI::Controller::Resources;
 use strict;
 use warnings;
 
-our $VERSION = '0.000151';
+our $VERSION = '0.001000';
 
 use Test2::Harness::Util qw/looks_like_uuid/;
 use Test2::Harness::UI::Response qw/resp error/;
@@ -12,7 +12,7 @@ use Test2::Harness::Util::JSON qw/encode_json decode_json/;
 use Test2::Util::Times qw/render_duration/;
 
 use parent 'Test2::Harness::UI::Controller';
-use Test2::Harness::UI::Util::HashBase qw/<title/;
+use Object::HashBase qw/<title/;
 
 sub handle {
     my $self = shift;
@@ -141,11 +141,9 @@ sub data {
     my (undef, $search_args) = $self->get_thing($id);
 
     $res->content_type('application/json');
-    $res->raw_body(
-        {
-            resources => $self->render_stamp_resources(search_args => $search_args, batch => $batch),
-        }
-    );
+    $res->raw_body({
+        resources => $self->render_stamp_resources(search_args => $search_args, batch => $batch),
+    });
 
     return $res;
 }

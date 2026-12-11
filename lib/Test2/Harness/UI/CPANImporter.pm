@@ -2,7 +2,7 @@ package Test2::Harness::UI::CPANImporter;
 use strict;
 use warnings;
 
-our $VERSION = '0.000151';
+our $VERSION = '0.001000';
 
 use Carp qw/croak/;
 
@@ -10,7 +10,7 @@ use HTTP::Tiny;
 use File::Temp qw/tempdir/;
 use IO::Uncompress::Gunzip qw/gunzip/;
 
-use Test2::Harness::UI::Util::HashBase qw/<config <dir/;
+use Object::HashBase qw/<config <dir/;
 use DBIx::QuickORM::Value qw/sql/;
 
 sub init {

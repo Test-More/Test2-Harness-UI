@@ -2,7 +2,7 @@ package Test2::Harness::UI::Loader;
 use strict;
 use warnings;
 
-our $VERSION = '0.000151';
+our $VERSION = '0.001000';
 
 use Scalar::Util qw/blessed/;
 use Test2::Harness::UI::Util qw/format_duration/;
@@ -11,7 +11,7 @@ use Time::HiRes qw/time/;
 use Parallel::Runner;
 use IO::Uncompress::Bunzip2;
 
-use Test2::Harness::UI::Util::HashBase qw{
+use Object::HashBase qw{
     <config
     <procs
 };
@@ -73,46 +73,44 @@ sub load {
             for my $file (@{$todo{$table} //= []}) {
                 $i++;
                 my $pageinfo = "$i/" . scalar(@{$todo{$table}});
-                my $proc     = $runner->run(
-                    sub {
-                        my $start = time;
-                        print "$$ $table STARTED ($pageinfo) <- $file\n";
-                        my $fh = IO::Uncompress::Bunzip2->new($file) or die "Could not open log file: $IO::Uncompress::Bunzip2::Bunzip2Error";
+                my $proc     = $runner->run(sub {
+                    my $start = time;
+                    print "$$ $table STARTED ($pageinfo) <- $file\n";
+                    my $fh = IO::Uncompress::Bunzip2->new($file) or die "Could not open log file: $IO::Uncompress::Bunzip2::Bunzip2Error";
 
-                        my $count = 0;
-                        my @rows;
-                        while (my $line = <$fh>) {
-                            chomp($line);
-                            $count++;
+                    my $count = 0;
+                    my @rows;
+                    while (my $line = <$fh>) {
+                        chomp($line);
+                        $count++;
 
-                            my $row = decode_json($line);
+                        my $row = decode_json($line);
 
-                            # Bytes read back from JSON may carry the UTF-8 flag, and must be sent as bytes.
-                            utf8::downgrade($row->{$_}) for grep { defined $row->{$_} } @binary;
+                        # Bytes read back from JSON may carry the UTF-8 flag, and must be sent as bytes.
+                        utf8::downgrade($row->{$_}) for grep { defined $row->{$_} } @binary;
 
-                            unless ($ENV{IGNORE_DUPLICATES}) {
-                                push @rows => $row;
-                                next if @rows < LOAD_CHUNK;
-                                $orm->insert_many($table => \@rows, void => 1);
-                                @rows = ();
-                                next;
-                            }
-
-                            # Row by row, so only the duplicate row is skipped.
-                            my $ok  = eval { $orm->insert($table => $row); 1 };
-                            my $err = $@;
-                            next if $ok;
-
-                            next if $self->_is_duplicate($err);
-
-                            die $err;
+                        unless ($ENV{IGNORE_DUPLICATES}) {
+                            push @rows => $row;
+                            next if @rows < LOAD_CHUNK;
+                            $orm->insert_many($table => \@rows, void => 1);
+                            @rows = ();
+                            next;
                         }
 
-                        $orm->insert_many($table => \@rows, void => 1) if @rows;
+                        # Row by row, so only the duplicate row is skipped.
+                        my $ok  = eval { $orm->insert($table => $row); 1 };
+                        my $err = $@;
+                        next if $ok;
 
-                        print "$$ $table [" . format_duration(time - $start) . " / " . format_duration(time - $start_all) . "] ($pageinfo) +$count\n";
+                        next if $self->_is_duplicate($err);
+
+                        die $err;
                     }
-                );
+
+                    $orm->insert_many($table => \@rows, void => 1) if @rows;
+
+                    print "$$ $table [" . format_duration(time - $start) . " / " . format_duration(time - $start_all) . "] ($pageinfo) +$count\n";
+                });
                 push @procs => [$file, $proc] if $proc;
             }
         }

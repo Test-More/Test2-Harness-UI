@@ -2,7 +2,7 @@ package Test2::Harness::UI::Controller::Project;
 use strict;
 use warnings;
 
-our $VERSION = '0.000151';
+our $VERSION = '0.001000';
 
 use Time::Elapsed qw/elapsed/;
 use List::Util qw/sum/;
@@ -14,7 +14,7 @@ use Test2::Harness::UI::Response qw/resp error/;
 use Test2::Harness::Util::JSON qw/encode_json decode_json/;
 
 use parent 'Test2::Harness::UI::Controller';
-use Test2::Harness::UI::Util::HashBase;
+use Object::HashBase;
 
 sub display_duration {
     my $self = shift;
@@ -534,15 +534,13 @@ sub _coverage_fields {
 
     my $users = $stat->{users};
 
-    return $self->orm->handle('run_fields')->join('runs')->where(
-        {
-            'run_fields.name'   => 'coverage',
-            'run_fields.data'   => {'!=' => undef},
-            'runs.project_id'   => $project->field('project_id'),
-            'runs.has_coverage' => 1,
-            @$users ? ('runs.user_id' => {-in => [@$users]}) : (),
-        }
-    )->order_by({-desc => 'runs.added'});
+    return $self->orm->handle('run_fields')->join('runs')->where({
+        'run_fields.name'   => 'coverage',
+        'run_fields.data'   => {'!=' => undef},
+        'runs.project_id'   => $project->field('project_id'),
+        'runs.has_coverage' => 1,
+        @$users ? ('runs.user_id' => {-in => [@$users]}) : (),
+    })->order_by({-desc => 'runs.added'});
 }
 
 1;

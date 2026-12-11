@@ -2,7 +2,7 @@ package App::Yath::Command::ui;
 use strict;
 use warnings;
 
-our $VERSION = '0.000151';
+our $VERSION = '0.001000';
 
 use Test2::Harness::UI::Util qw/share_dir dbd_driver qdb_driver/;
 

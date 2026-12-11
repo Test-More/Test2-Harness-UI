@@ -2,7 +2,7 @@ package Test2::Harness::UI::Controller;
 use strict;
 use warnings;
 
-our $VERSION = '0.000151';
+our $VERSION = '0.001000';
 
 use Carp qw/croak/;
 
@@ -10,7 +10,7 @@ use Test2::Harness::Util qw/looks_like_uuid/;
 use Test2::Harness::UI::UUID qw/uuid_lookup/;
 use Test2::Harness::UI::Response qw/error/;
 
-use Test2::Harness::UI::Util::HashBase qw/<request <config/;
+use Object::HashBase qw/<request <config/;
 
 sub uses_session { 1 }
 

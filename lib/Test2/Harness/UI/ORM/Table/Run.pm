@@ -2,7 +2,7 @@ package Test2::Harness::UI::ORM::Table::Run;
 use strict;
 use warnings;
 
-our $VERSION = '0.000151';
+our $VERSION = '0.001000';
 
 use DBIx::QuickORM::DSL qw/:table :row/;
 
@@ -209,14 +209,12 @@ sub delete_coverage_export {
 sub rerun_data {
     my $self = shift;
 
-    my @rows = $self->orm->handle('jobs')->join('test_files')->where({'jobs.run_id' => $self->field('run_id')})->fields(
-        {
-            job_try  => 'jobs.job_try',
-            ended    => 'jobs.ended',
-            fail     => 'jobs.fail',
-            filename => 'test_files.filename',
-        }
-    )->order_by('test_files.filename')->all;
+    my @rows = $self->orm->handle('jobs')->join('test_files')->where({'jobs.run_id' => $self->field('run_id')})->fields({
+        job_try  => 'jobs.job_try',
+        ended    => 'jobs.ended',
+        fail     => 'jobs.fail',
+        filename => 'test_files.filename',
+    })->order_by('test_files.filename')->all;
 
     my $data = {};
     for my $job (@rows) {
@@ -300,18 +298,16 @@ sub _store_coverage_export {
     my $run_id = $self->field('run_id');
 
     my $ok = eval {
-        $orm->txn(
-            sub {
-                # If a delete clears has_coverage after this read, these chunks still commit, but no later request
-                # sends them, since readers check has_coverage.
-                return unless $orm->handle('runs')->where({run_id => $run_id})->fields(['run_id', 'has_coverage'])->bare->one->{has_coverage};
+        $orm->txn(sub {
+            # If a delete clears has_coverage after this read, these chunks still commit, but no later request
+            # sends them, since readers check has_coverage.
+            return unless $orm->handle('runs')->where({run_id => $run_id})->fields(['run_id', 'has_coverage'])->bare->one->{has_coverage};
 
-                # An empty export is one empty chunk, so that it counts as saved.
-                my @data = @$chunks ? @$chunks : ($self->_gzip_coverage(\(my $empty = '')));
-                my $ord  = 0;
-                $orm->insert_many(coverage_exports => [map { {run_id => $run_id, chunk_ord => ++$ord, data => $_} } @data], savepoint => 0);
-            }
-        );
+            # An empty export is one empty chunk, so that it counts as saved.
+            my @data = @$chunks ? @$chunks : ($self->_gzip_coverage(\(my $empty = '')));
+            my $ord  = 0;
+            $orm->insert_many(coverage_exports => [map { {run_id => $run_id, chunk_ord => ++$ord, data => $_} } @data], savepoint => 0);
+        });
         1;
     };
     return if $ok;

@@ -73,14 +73,12 @@ sub create_user {
     my $self = shift;
     my ($id, $username) = @_;
 
-    my $user = $self->_schema->resultset('User')->create(
-        {
-            user_id  => $self->_uuid($id),
-            username => $username,
-            password => $username,
-            realname => $username,
-        }
-    );
+    my $user = $self->_schema->resultset('User')->create({
+        user_id  => $self->_uuid($id),
+        username => $username,
+        password => $username,
+        realname => $username,
+    });
 
     return "" . $user->user_id;
 }
@@ -89,12 +87,10 @@ sub create_project {
     my $self = shift;
     my ($id, $name) = @_;
 
-    my $project = $self->_schema->resultset('Project')->create(
-        {
-            project_id => $self->_uuid($id),
-            name       => $name,
-        }
-    );
+    my $project = $self->_schema->resultset('Project')->create({
+        project_id => $self->_uuid($id),
+        name       => $name,
+    });
 
     return "" . $project->project_id;
 }
@@ -106,25 +102,21 @@ sub import_log {
 
     my $schema = $self->_schema;
 
-    my $log_file = $schema->resultset('LogFile')->create(
-        {
-            log_file_id => Test2::Harness::UI::UUID::gen_uuid(),
-            name        => $params{name},
-            local_file  => $params{file},
-        }
-    );
+    my $log_file = $schema->resultset('LogFile')->create({
+        log_file_id => Test2::Harness::UI::UUID::gen_uuid(),
+        name        => $params{name},
+        local_file  => $params{file},
+    });
 
-    $schema->resultset('Run')->create(
-        {
-            run_id      => $self->_uuid($params{run_id}),
-            user_id     => $self->_uuid($params{user_id}),
-            project_id  => $self->_uuid($params{project_id}),
-            log_file_id => $log_file->log_file_id,
-            mode        => 'complete',
-            buffer      => 'job',
-            status      => 'pending',
-        }
-    );
+    $schema->resultset('Run')->create({
+        run_id      => $self->_uuid($params{run_id}),
+        user_id     => $self->_uuid($params{user_id}),
+        project_id  => $self->_uuid($params{project_id}),
+        log_file_id => $log_file->log_file_id,
+        mode        => 'complete',
+        buffer      => 'job',
+        status      => 'pending',
+    });
 
     Test2::Harness::UI::Importer->new(config => $self->{+CONFIG})->run(1);
 
@@ -138,15 +130,13 @@ sub create_api_key {
 
     # The same row User::gen_api_key() inserts. That method leaves out
     # api_key_id, which MySQL has no default for, so it cannot be used there.
-    my $key = $self->_schema->resultset('ApiKey')->create(
-        {
-            api_key_id => Test2::Harness::UI::UUID::gen_uuid(),
-            user_id    => $self->_uuid($user_id),
-            value      => Test2::Harness::UI::UUID::gen_uuid(),
-            status     => 'active',
-            name       => $name,
-        }
-    );
+    my $key = $self->_schema->resultset('ApiKey')->create({
+        api_key_id => Test2::Harness::UI::UUID::gen_uuid(),
+        user_id    => $self->_uuid($user_id),
+        value      => Test2::Harness::UI::UUID::gen_uuid(),
+        status     => 'active',
+        name       => $name,
+    });
 
     return "" . $key->value;
 }

@@ -2,7 +2,7 @@ package Test2::Harness::UI::Controller::Upload;
 use strict;
 use warnings;
 
-our $VERSION = '0.000151';
+our $VERSION = '0.001000';
 
 use Text::Xslate();
 
@@ -16,7 +16,7 @@ use Test2::Harness::UI::Util qw/share_dir/;
 use Test2::Harness::UI::Response qw/resp error/;
 
 use parent 'Test2::Harness::UI::Controller';
-use Test2::Harness::UI::Util::HashBase;
+use Object::HashBase;
 
 sub title { 'Upload A Test Log' }
 
@@ -98,26 +98,24 @@ sub process_form {
 
     open(my $fh, '<:raw', $tmp) or die "Could not open uploaded file '$tmp': $!";
 
-    my $run = $orm->txn(
-        sub {
-            my $log = $orm->insert(
-                log_files => {
-                    name => $file, data => do { local $/; <$fh> }
-                }
-            );
+    my $run = $orm->txn(sub {
+        my $log = $orm->insert(
+            log_files => {
+                name => $file, data => do { local $/; <$fh> }
+            }
+        );
 
-            return $orm->insert(
-                runs => {
-                    $run_id ? (run_id => $run_id) : (),
-                    user_id     => $user->field('user_id'),
-                    project_id  => $project->field('project_id'),
-                    mode        => $mode,
-                    status      => 'pending',
-                    log_file_id => $log->field('log_file_id'),
-                },
-            );
-        }
-    );
+        return $orm->insert(
+            runs => {
+                $run_id ? (run_id => $run_id) : (),
+                user_id     => $user->field('user_id'),
+                project_id  => $project->field('project_id'),
+                mode        => $mode,
+                status      => 'pending',
+                log_file_id => $log->field('log_file_id'),
+            },
+        );
+    });
 
     $res->add_message("Upload Success, added import to queue");
     return $run->field('run_id');

@@ -2,7 +2,7 @@ package Test2::Harness::UI::Config;
 use strict;
 use warnings;
 
-our $VERSION = '0.000151';
+our $VERSION = '0.001000';
 
 use Carp qw/croak/;
 
@@ -12,7 +12,7 @@ use Carp qw/croak/;
 # firewalls that drop quiet connections.
 use constant PING_AFTER => 30;
 
-use Test2::Harness::UI::Util::HashBase qw{
+use Object::HashBase qw{
     +_orm
     <dbi_dsn <dbi_user <dbi_pass
     <single_user <single_run <no_upload

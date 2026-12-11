@@ -24,3 +24,8 @@ how_it_works
 demo/rando*
 demo/MooseC*
 demo/xxx
+
+# Agent working state
+/worktrees/
+/reviews/
+/PROSE_DECISIONS.md

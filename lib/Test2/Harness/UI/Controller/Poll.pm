@@ -2,7 +2,7 @@ package Test2::Harness::UI::Controller::Poll;
 use strict;
 use warnings;
 
-our $VERSION = '0.000151';
+our $VERSION = '0.001000';
 
 use Digest::MD5 qw/md5_hex/;
 use Test2::Harness::Util qw/looks_like_uuid/;
@@ -16,7 +16,7 @@ use Test2::Harness::UI::ORM::Table::Run;
 use Test2::Harness::UI::Controller::Filter;
 
 use parent 'Test2::Harness::UI::Controller';
-use Test2::Harness::UI::Util::HashBase;
+use Object::HashBase;
 
 use constant PAGE_SIZE     => 25;
 use constant MAX_PAGE_SIZE => 250;

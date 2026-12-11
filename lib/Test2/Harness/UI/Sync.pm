@@ -7,9 +7,9 @@ use Carp qw/croak/;
 use Scalar::Util qw/blessed/;
 use Test2::Harness::Util::JSON qw/encode_json decode_json/;
 
-our $VERSION = '0.000151';
+our $VERSION = '0.001000';
 
-use Test2::Harness::UI::Util::HashBase;
+use Object::HashBase;
 
 # Rows are written to the destination in batches of at most this many.
 use constant CHUNK_SIZE => 1000;
@@ -126,12 +126,10 @@ sub sync {
     unless ($pid) {
         close($wh);
 
-        my $guard = Scope::Guard->new(
-            sub {
-                warn "Scope Leak";
-                exit 255;
-            }
-        );
+        my $guard = Scope::Guard->new(sub {
+            warn "Scope Leak";
+            exit 255;
+        });
 
         # The ORM gives this child a connection of its own, and leaves the parent's connections alone.
         my $ok = eval {

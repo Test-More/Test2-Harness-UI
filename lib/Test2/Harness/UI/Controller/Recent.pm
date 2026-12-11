@@ -2,13 +2,13 @@ package Test2::Harness::UI::Controller::Recent;
 use strict;
 use warnings;
 
-our $VERSION = '0.000151';
+our $VERSION = '0.001000';
 
 use Test2::Harness::UI::Response qw/resp error/;
 use Test2::Harness::Util::JSON qw/encode_json/;
 
 use parent 'Test2::Harness::UI::Controller';
-use Test2::Harness::UI::Util::HashBase qw/<title/;
+use Object::HashBase qw/<title/;
 
 sub handle {
     my $self = shift;

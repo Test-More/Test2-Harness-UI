@@ -2,7 +2,7 @@ package Test2::Harness::UI::Controller::RunField;
 use strict;
 use warnings;
 
-our $VERSION = '0.000151';
+our $VERSION = '0.001000';
 
 use List::Util qw/max/;
 use Text::Xslate(qw/mark_raw/);
@@ -12,7 +12,7 @@ use Test2::Harness::Util qw/looks_like_uuid/;
 use Test2::Harness::Util::JSON qw/encode_json decode_json/;
 
 use parent 'Test2::Harness::UI::Controller';
-use Test2::Harness::UI::Util::HashBase qw/<title/;
+use Object::HashBase qw/<title/;
 
 sub handle {
     my $self = shift;

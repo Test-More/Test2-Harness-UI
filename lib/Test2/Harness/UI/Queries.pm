@@ -2,11 +2,11 @@ package Test2::Harness::UI::Queries;
 use strict;
 use warnings;
 
-our $VERSION = '0.000151';
+our $VERSION = '0.001000';
 
 use Carp qw/croak/;
 
-use Test2::Harness::UI::Util::HashBase qw/<config/;
+use Object::HashBase qw/<config/;
 
 sub init {
     my $self = shift;

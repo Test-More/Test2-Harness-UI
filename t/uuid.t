@@ -16,7 +16,7 @@ my $NOW = '1026baba-6ccd-780c-9564-5b8c656024db';           # how the stored byt
 is(uuid_legacy_bin($OLD),    $BIN, "uuid_legacy_bin() matches uuid_to_bin(\$id, true)");
 is(uuid_legacy_bin(uc $OLD), $BIN, "in either case");
 is(uuid_legacy_string($BIN), $OLD, "uuid_legacy_string() reverses it");
-like(dies { uuid_legacy_bin('nope') }, qr/'nope' is not a UUID/,      "uuid_legacy_bin() croaks if given a non-UUID");
+like(dies { uuid_legacy_bin('nope') }, qr/'nope' is not a UUID/,           "uuid_legacy_bin() croaks if given a non-UUID");
 like(dies { uuid_legacy_string('x') }, qr/A stored UUID must be 16 bytes/, "uuid_legacy_string() croaks if given bytes of the wrong length");
 
 for my $id (

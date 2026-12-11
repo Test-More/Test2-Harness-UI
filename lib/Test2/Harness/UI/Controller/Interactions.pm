@@ -2,7 +2,7 @@ package Test2::Harness::UI::Controller::Interactions;
 use strict;
 use warnings;
 
-our $VERSION = '0.000151';
+our $VERSION = '0.001000';
 
 use DateTime;
 use Test2::Harness::Util qw/looks_like_uuid/;
@@ -11,7 +11,7 @@ use Test2::Harness::UI::Util qw/share_dir/;
 use Test2::Harness::Util::JSON qw/encode_json/;
 
 use parent 'Test2::Harness::UI::Controller';
-use Test2::Harness::UI::Util::HashBase qw/<title/;
+use Object::HashBase qw/<title/;
 
 # The job fields glance_data() reads, leaving out the large ones (stdout, stderr, parameters).
 my @JOB_FIELDS = qw/job_key job_try job_ord run_id test_file_id name status fail retry exit_code pass_count fail_count/;

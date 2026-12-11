@@ -212,16 +212,14 @@ sub big_run {
         my $test = $orm->find_or_insert(test_files => {filename => "t/$name/$t.t"}, by => ['filename'])->field('test_file_id');
         $orm->insert_many(
             coverage => [
-                map {
-                    {
-                        run_id              => $run->field('run_id'),
-                        test_file_id        => $test,
-                        source_file_id      => $source,
-                        source_sub_id       => $subs[$_],
-                        coverage_manager_id => $mgr,
-                        metadata            => [{subtest => "subtest $_ of test $t " . ('x' x 4600)}],
-                    }
-                } 0 .. $#subs
+                map { {
+                    run_id              => $run->field('run_id'),
+                    test_file_id        => $test,
+                    source_file_id      => $source,
+                    source_sub_id       => $subs[$_],
+                    coverage_manager_id => $mgr,
+                    metadata            => [{subtest => "subtest $_ of test $t " . ('x' x 4600)}],
+                } } 0 .. $#subs
             ],
         );
     }

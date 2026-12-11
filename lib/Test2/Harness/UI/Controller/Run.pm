@@ -12,7 +12,7 @@ use Test2::Harness::Util qw/looks_like_uuid/;
 use Test2::Harness::Util::JSON qw/encode_json decode_json/;
 
 use parent 'Test2::Harness::UI::Controller';
-use Test2::Harness::UI::Util::HashBase qw/<title/;
+use Object::HashBase qw/<title/;
 
 sub handle {
     my $self = shift;

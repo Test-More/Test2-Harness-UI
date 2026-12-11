@@ -8,7 +8,7 @@ use Carp qw/croak/;
 
 use Test2::Harness::UI::RunProcessor;
 
-use Test2::Harness::UI::Util::HashBase qw/<config <worker_id/;
+use Object::HashBase qw/<config <worker_id/;
 
 # After a lost connection, the next poll or two connects again. This many failures in a row means a lasting fault.
 use constant MAX_FAILED_POLLS => 30;

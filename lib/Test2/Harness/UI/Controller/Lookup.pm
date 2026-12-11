@@ -11,7 +11,7 @@ use Test2::Harness::UI::Util qw/share_dir/;
 use Test2::Harness::Util::JSON qw/encode_json/;
 
 use parent 'Test2::Harness::UI::Controller';
-use Test2::Harness::UI::Util::HashBase qw/<title/;
+use Object::HashBase qw/<title/;
 
 sub handle {
     my $self = shift;

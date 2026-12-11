@@ -7,7 +7,7 @@ our $VERSION = '0.000151';
 use Test2::Harness::UI::Response qw/resp error/;
 
 use parent 'Test2::Harness::UI::Controller';
-use Test2::Harness::UI::Util::HashBase;
+use Object::HashBase;
 
 my $FIELD_EXCLUSIONS = {
     -and => [

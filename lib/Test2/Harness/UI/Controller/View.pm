@@ -10,7 +10,7 @@ use Test2::Harness::UI::Response qw/resp error/;
 use Test2::Harness::Util qw/looks_like_uuid/;
 
 use parent 'Test2::Harness::UI::Controller';
-use Test2::Harness::UI::Util::HashBase qw/<title/;
+use Object::HashBase qw/<title/;
 
 sub handle {
     my $self = shift;

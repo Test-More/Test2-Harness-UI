@@ -10,7 +10,7 @@ use Test2::Harness::Util qw/looks_like_uuid/;
 use Test2::Harness::UI::Util qw/shown_error/;
 
 use parent 'Test2::Harness::UI::Controller';
-use Test2::Harness::UI::Util::HashBase;
+use Object::HashBase;
 
 sub title { 'Rerun' }
 

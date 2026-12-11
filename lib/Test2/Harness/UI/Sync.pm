@@ -9,7 +9,7 @@ use Test2::Harness::Util::JSON qw/encode_json decode_json/;
 
 our $VERSION = '0.000151';
 
-use Test2::Harness::UI::Util::HashBase;
+use Object::HashBase;
 
 # Rows are written to the destination in batches of at most this many.
 use constant CHUNK_SIZE => 1000;

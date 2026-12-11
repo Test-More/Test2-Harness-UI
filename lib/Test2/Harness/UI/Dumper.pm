@@ -10,7 +10,7 @@ use Time::HiRes qw/time/;
 use Parallel::Runner;
 use IO::Compress::Bzip2;
 
-use Test2::Harness::UI::Util::HashBase qw{
+use Object::HashBase qw{
     <config
     <procs
 };

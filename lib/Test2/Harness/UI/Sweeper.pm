@@ -11,7 +11,7 @@ use DBIx::QuickORM::Value qw/sql/;
 
 our $VERSION = '0.000151';
 
-use Test2::Harness::UI::Util::HashBase qw{
+use Object::HashBase qw{
     <config
     <interval
 };

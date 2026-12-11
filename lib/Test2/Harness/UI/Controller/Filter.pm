@@ -8,7 +8,7 @@ use DBIx::QuickORM::Value qw/sql/;
 use Test2::Harness::UI::Response qw/resp error/;
 
 use parent 'Test2::Harness::UI::Controller';
-use Test2::Harness::UI::Util::HashBase;
+use Object::HashBase;
 
 use constant OPTION_LIMIT => 20;
 use constant RECENT_RUNS  => 500;

@@ -6,7 +6,7 @@ our $VERSION = '0.000151';
 
 use Carp qw/croak/;
 
-use Test2::Harness::UI::Util::HashBase qw/<config/;
+use Object::HashBase qw/<config/;
 
 sub init {
     my $self = shift;

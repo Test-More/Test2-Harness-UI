@@ -103,11 +103,9 @@ do_for_all_dbs {
         local *Test2::Harness::UI::Dumper::encode_json = sub { die "boom\n" if exists $_[0]->{username}; $encode->(@_) };
 
         like(
-            error_of(
-                sub {
-                    quietly_in($fail_dir => sub { Test2::Harness::UI::Dumper->new(config => $from, procs => 3)->dump });
-                }
-            ),
+            error_of(sub {
+                quietly_in($fail_dir => sub { Test2::Harness::UI::Dumper->new(config => $from, procs => 3)->dump });
+            }),
             qr/^Could not dump table\(s\): users$/m,
             "dump() dies naming the table a process failed to dump",
         );
@@ -121,11 +119,9 @@ do_for_all_dbs {
         local *Test2::Harness::UI::Loader::decode_json = sub { die "boom\n" if $_[0] =~ m/"name":"proj"/; $decode->(@_) };
 
         like(
-            error_of(
-                sub {
-                    quietly_in($dir => sub { Test2::Harness::UI::Loader->new(config => $to, procs => 3)->load });
-                }
-            ),
+            error_of(sub {
+                quietly_in($dir => sub { Test2::Harness::UI::Loader->new(config => $to, procs => 3)->load });
+            }),
             qr{^Could not load: \./dump/projects-\d+\.jsonl\.bz2$}m,
             "load() dies naming the file a process failed to load",
         );

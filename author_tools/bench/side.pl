@@ -384,15 +384,13 @@ sub run_read {
         'vague_run_search', $n,
         sub {
             my $config = new_config($spec->{dsn});
-            my $r      = timed(
-                sub {
-                    my $run =
-                          $kind eq 'master'
-                        ? $config->schema->vague_run_search(project_name => $project, username => $username)
-                        : $config->orm->vague_run_search(project_name => $project, username => $username, legacy_uuid_lookup => $config->legacy_uuid_lookup);
-                    return $run ? 200 : 404;
-                }
-            );
+            my $r      = timed(sub {
+                my $run =
+                      $kind eq 'master'
+                    ? $config->schema->vague_run_search(project_name => $project, username => $username)
+                    : $config->orm->vague_run_search(project_name => $project, username => $username, legacy_uuid_lookup => $config->legacy_uuid_lookup);
+                return $run ? 200 : 404;
+            });
             $config->disconnect;
             return $r;
         }

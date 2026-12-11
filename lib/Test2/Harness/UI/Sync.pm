@@ -126,12 +126,10 @@ sub sync {
     unless ($pid) {
         close($wh);
 
-        my $guard = Scope::Guard->new(
-            sub {
-                warn "Scope Leak";
-                exit 255;
-            }
-        );
+        my $guard = Scope::Guard->new(sub {
+            warn "Scope Leak";
+            exit 255;
+        });
 
         # The ORM gives this child a connection of its own, and leaves the parent's connections alone.
         my $ok = eval {

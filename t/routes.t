@@ -539,13 +539,11 @@ do_for_all_dbs {
         my $head = encode_json({facet_data => {harness_run => {run_id => '01234567-89ab-7def-8123-456789abcdef'}}}) . "\n";
         gzip(\$head => $file) or die $GzipError;
 
-        my $res = $req->(
-            POST(
-                '/upload',
-                Content_Type => 'form-data',
-                Content      => [action => 'Upload Log', json => 1, project => 'new-proj', api_key => $ids->{api_key}, log_file => [$file]],
-            )
-        );
+        my $res = $req->(POST(
+            '/upload',
+            Content_Type => 'form-data',
+            Content      => [action => 'Upload Log', json => 1, project => 'new-proj', api_key => $ids->{api_key}, log_file => [$file]],
+        ));
         my $out = $json->($res, 'upload');
         is($out->{run_id}, '01234567-89ab-7def-8123-456789abcdef', "uploaded");
         my $run = $config->orm->find(runs => $out->{run_id});

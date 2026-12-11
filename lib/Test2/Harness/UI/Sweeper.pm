@@ -144,14 +144,12 @@ sub sweep_run {
         my $run = $orm->handle('runs')->where({run_id => $run_id});
         my ($log_file_id) = map { $_->field('log_file_id') } $run->fields(['log_file_id'])->all;
 
-        $orm->txn(
-            sub {
-                $orm->handle('reporting')->where({run_id => $run_id})->delete;
-                $orm->handle('sweeps')->where({run_id => $run_id})->delete;
-                $run->delete;
-                $orm->handle('log_files')->where({log_file_id => $log_file_id})->delete if $log_file_id;
-            }
-        );
+        $orm->txn(sub {
+            $orm->handle('reporting')->where({run_id => $run_id})->delete;
+            $orm->handle('sweeps')->where({run_id => $run_id})->delete;
+            $run->delete;
+            $orm->handle('log_files')->where({log_file_id => $log_file_id})->delete if $log_file_id;
+        });
     }
     elsif (my $sweep_name = $params{sweep_name}) {
         $orm->find_or_insert(sweeps => {name => $sweep_name, run_id => $run_id}, by => [qw/run_id name/]);
@@ -187,34 +185,30 @@ sub sweep_job {
         # Delete the binaries, and clear event_id on the reporting rows, before deleting the events.
         my @binary_ids = map { $_->row('binaries')->field('binary_id') } $binaries->fields(['binaries.binary_id'])->all;
 
-        $orm->txn(
-            sub {
-                $self->_delete_in('binaries', binary_id => \@binary_ids);
-                $reporting->update({event_id => undef});
-                $events->delete;
-            }
-        );
+        $orm->txn(sub {
+            $self->_delete_in('binaries', binary_id => \@binary_ids);
+            $reporting->update({event_id => undef});
+            $events->delete;
+        });
     }
 
-    $orm->txn(
-        sub {
-            $orm->handle('job_fields')->where($where)->delete if $params{job_fields};
+    $orm->txn(sub {
+        $orm->handle('job_fields')->where($where)->delete if $params{job_fields};
 
-            if ($params{jobs}) {
-                my $reporting = $orm->handle('reporting')->where($where);
-                my $jobs      = $orm->handle('jobs')->where($where);
+        if ($params{jobs}) {
+            my $reporting = $orm->handle('reporting')->where($where);
+            my $jobs      = $orm->handle('jobs')->where($where);
 
-                # Coverage the sweep keeps still refers to its job, so that job stays.
-                unless ($params{coverage}) {
-                    $reporting = $reporting->and(sql('NOT EXISTS (SELECT 1 FROM coverage WHERE coverage.job_key = reporting.job_key)'));
-                    $jobs      = $jobs->and(sql('NOT EXISTS (SELECT 1 FROM coverage WHERE coverage.job_key = jobs.job_key)'));
-                }
-
-                $reporting->delete;
-                $jobs->delete;
+            # Coverage the sweep keeps still refers to its job, so that job stays.
+            unless ($params{coverage}) {
+                $reporting = $reporting->and(sql('NOT EXISTS (SELECT 1 FROM coverage WHERE coverage.job_key = reporting.job_key)'));
+                $jobs      = $jobs->and(sql('NOT EXISTS (SELECT 1 FROM coverage WHERE coverage.job_key = jobs.job_key)'));
             }
+
+            $reporting->delete;
+            $jobs->delete;
         }
-    );
+    });
 
     return unless (time - $start) > 1;
     print "[$$] ($params{id}) Run: $run_id " . @$job_keys . " job(s) took " . sprintf("%0.4f", time - $start) . " seconds\n";
@@ -260,12 +254,10 @@ sub _sweep_sessions {
         my %used = map  { ($_->field('session_id') => 1) } $orm->handle('session_hosts')->where({session_id => {-in => \@ids}, accessed => {'>=' => $cutoff}})->fields(['session_id'])->all;
         my @old  = grep { !$used{$_} } @ids or next;
 
-        $orm->txn(
-            sub {
-                $orm->handle('session_hosts')->where({session_id => {-in => \@old}})->delete;
-                $orm->handle('sessions')->where({session_id => {-in => \@old}})->delete;
-            }
-        );
+        $orm->txn(sub {
+            $orm->handle('session_hosts')->where({session_id => {-in => \@old}})->delete;
+            $orm->handle('sessions')->where({session_id => {-in => \@old}})->delete;
+        });
     }
 }
 

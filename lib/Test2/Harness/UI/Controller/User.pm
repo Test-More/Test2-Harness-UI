@@ -67,15 +67,13 @@ sub emails {
     my $primary    = $self->orm->find(primary_email => $user->field('user_id'));
     my $primary_id = $primary ? $primary->field('email_id') : '';
 
-    my @emails = map {
-        {
-            email_id   => $_->field('email_id'),
-            local      => $_->field('local'),
-            domain     => $_->field('domain'),
-            verified   => $_->raw_field('verified')            ? 1 : 0,
-            is_primary => $_->field('email_id') eq $primary_id ? 1 : 0,
-        }
-    } $user->follow_fk('email')->all;
+    my @emails = map { {
+        email_id   => $_->field('email_id'),
+        local      => $_->field('local'),
+        domain     => $_->field('domain'),
+        verified   => $_->raw_field('verified')            ? 1 : 0,
+        is_primary => $_->field('email_id') eq $primary_id ? 1 : 0,
+    } } $user->follow_fk('email')->all;
 
     return [sort { $b->{is_primary} <=> $a->{is_primary} || $a->{domain} cmp $b->{domain} || $a->{local} cmp $b->{local} } @emails];
 }
@@ -114,12 +112,10 @@ sub process_form {
         my $code = $self->find_uuid(email_verification_codes => $evcode_id)
             or return $res->add_error("Invalid verification code");
 
-        $orm->txn(
-            sub {
-                $orm->handle('email')->where({email_id => $code->field('email_id')})->update({verified => 1});
-                $orm->handle('email_verification_codes')->where({evcode_id => $code->field('evcode_id')})->delete;
-            }
-        );
+        $orm->txn(sub {
+            $orm->handle('email')->where({email_id => $code->field('email_id')})->update({verified => 1});
+            $orm->handle('email_verification_codes')->where({evcode_id => $code->field('evcode_id')})->delete;
+        });
 
         return $res->add_msg("Email address verified");
     }
@@ -275,12 +271,10 @@ sub _email_action {
         return $res->add_error("This is your primary email address. Make another email primary first.")
             if $primary && $primary->field('email_id') eq $email->field('email_id');
 
-        $orm->txn(
-            sub {
-                $orm->handle('email_verification_codes')->where({email_id => $email->field('email_id')})->delete;
-                $orm->handle('email')->where({email_id => $email->field('email_id')})->delete;
-            }
-        );
+        $orm->txn(sub {
+            $orm->handle('email_verification_codes')->where({email_id => $email->field('email_id')})->delete;
+            $orm->handle('email')->where({email_id => $email->field('email_id')})->delete;
+        });
         return $res->add_msg("Email address deleted");
     }
     elsif ($action eq 'send verification code') {

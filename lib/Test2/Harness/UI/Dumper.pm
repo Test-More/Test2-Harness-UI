@@ -65,26 +65,24 @@ sub dump {
 
         # Each page starts after the last primary key of the page before, so one process writes a table's pages in
         # order.
-        my $proc = $runner->run(
-            sub {
-                my $rows = $orm->handle($table)->order_by($pk)->limit($page_size);
-                my $last;
-                for my $page (1 .. $pages) {
-                    my $file = $files[$page - 1];
-                    print "$$ $table STARTED ($page/$pages) -> $file\n";
-                    my $fh = IO::Compress::Bzip2->new($file) or die "Could not open log file: $IO::Compress::Bzip2::Bzip2Error";
+        my $proc = $runner->run(sub {
+            my $rows = $orm->handle($table)->order_by($pk)->limit($page_size);
+            my $last;
+            for my $page (1 .. $pages) {
+                my $file = $files[$page - 1];
+                print "$$ $table STARTED ($page/$pages) -> $file\n";
+                my $fh = IO::Compress::Bzip2->new($file) or die "Could not open log file: $IO::Compress::Bzip2::Bzip2Error";
 
-                    my $start_page = time;
-                    my @rows       = (defined($last) ? $rows->where({$pk => {'>' => $last}}) : $rows)->all;
-                    print $fh encode_json($_->export_data), "\n" for @rows;
-                    $last = $rows[-1]->field($pk) if @rows;
+                my $start_page = time;
+                my @rows       = (defined($last) ? $rows->where({$pk => {'>' => $last}}) : $rows)->all;
+                print $fh encode_json($_->export_data), "\n" for @rows;
+                $last = $rows[-1]->field($pk) if @rows;
 
-                    $fh->close or die "Could not write '$file': $IO::Compress::Bzip2::Bzip2Error";
+                $fh->close or die "Could not write '$file': $IO::Compress::Bzip2::Bzip2Error";
 
-                    print "$$ $table [" . format_duration(time - $start_page) . " / " . format_duration(time - $start_all) . "] ($page/$pages) +" . @rows . "\n";
-                }
+                print "$$ $table [" . format_duration(time - $start_page) . " / " . format_duration(time - $start_all) . "] ($page/$pages) +" . @rows . "\n";
             }
-        );
+        });
         push @procs => [$table, $proc] if $proc;
     }
 

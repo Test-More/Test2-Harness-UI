@@ -1,7 +1,7 @@
 use strict;
 use warnings;
 
-BEGIN {$ENV{T2_HARNESS_UI_ENV} = 'dev'}
+BEGIN { $ENV{T2_HARNESS_UI_ENV} = 'dev' }
 
 use Test2::Harness::UI;
 use Test2::Harness::UI::Config;
@@ -13,9 +13,9 @@ $user ||= '';
 $pass ||= '';
 
 my $config = Test2::Harness::UI::Config->new(
-    dbi_dsn    => $dsn,
-    dbi_user   => $user,
-    dbi_pass   => $pass,
+    dbi_dsn  => $dsn,
+    dbi_user => $user,
+    dbi_pass => $pass,
 );
 
 Test2::Harness::UI::CPANImporter->new(config => $config)->run;

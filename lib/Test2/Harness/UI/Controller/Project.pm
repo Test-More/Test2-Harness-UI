@@ -534,15 +534,13 @@ sub _coverage_fields {
 
     my $users = $stat->{users};
 
-    return $self->orm->handle('run_fields')->join('runs')->where(
-        {
-            'run_fields.name'   => 'coverage',
-            'run_fields.data'   => {'!=' => undef},
-            'runs.project_id'   => $project->field('project_id'),
-            'runs.has_coverage' => 1,
-            @$users ? ('runs.user_id' => {-in => [@$users]}) : (),
-        }
-    )->order_by({-desc => 'runs.added'});
+    return $self->orm->handle('run_fields')->join('runs')->where({
+        'run_fields.name'   => 'coverage',
+        'run_fields.data'   => {'!=' => undef},
+        'runs.project_id'   => $project->field('project_id'),
+        'runs.has_coverage' => 1,
+        @$users ? ('runs.user_id' => {-in => [@$users]}) : (),
+    })->order_by({-desc => 'runs.added'});
 }
 
 1;

@@ -141,11 +141,9 @@ sub data {
     my (undef, $search_args) = $self->get_thing($id);
 
     $res->content_type('application/json');
-    $res->raw_body(
-        {
-            resources => $self->render_stamp_resources(search_args => $search_args, batch => $batch),
-        }
-    );
+    $res->raw_body({
+        resources => $self->render_stamp_resources(search_args => $search_args, batch => $batch),
+    });
 
     return $res;
 }

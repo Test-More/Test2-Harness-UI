@@ -71,38 +71,36 @@ sub delete_run {
     my $orm         = $self->orm;
     my $log_file_id = $run->field('log_file_id');
 
-    $orm->txn(
-        sub {
-            $orm->handle('coverage_exports')->where({run_id => $run->field('run_id')})->delete if $orm->has_coverage_exports;
-            $run->follow_fk('coverage')->delete;
-            $run->follow_fk('reporting')->delete;
+    $orm->txn(sub {
+        $orm->handle('coverage_exports')->where({run_id => $run->field('run_id')})->delete if $orm->has_coverage_exports;
+        $run->follow_fk('coverage')->delete;
+        $run->follow_fk('reporting')->delete;
 
-            my @batches = map { $_->field('resource_batch_id') } $run->follow_fk('resource_batch')->fields(['resource_batch_id'])->all;
-            if (@batches) {
-                $orm->handle('resources')->where({resource_batch_id => {-in => \@batches}})->delete;
-                $orm->handle('resource_batch')->where({resource_batch_id => {-in => \@batches}})->delete;
-            }
-
-            my @jobs = map { $_->field('job_key') } $run->follow_fk('jobs')->fields(['job_key'])->all;
-            if (@jobs) {
-                my $events = $orm->handle('events')->where({job_key => {-in => \@jobs}});
-
-                my @with_binary = map { $_->field('event_id') } $events->and({has_binary => 1})->fields(['event_id'])->all;
-                $orm->handle('binaries')->where({event_id => {-in => \@with_binary}})->delete if @with_binary;
-
-                $events->delete;
-                $orm->handle('job_fields')->where({job_key => {-in => \@jobs}})->delete;
-                $run->follow_fk('jobs')->delete;
-            }
-
-            $run->follow_fk('run_fields')->delete;
-            $run->follow_fk('sweeps')->delete;
-
-            # A row read before the transaction cannot be deleted in it, so the run is deleted by its id.
-            $orm->handle('runs')->where({run_id => $run->field('run_id')})->delete;
-            $orm->handle('log_files')->where({log_file_id => $log_file_id})->delete if $log_file_id;
+        my @batches = map { $_->field('resource_batch_id') } $run->follow_fk('resource_batch')->fields(['resource_batch_id'])->all;
+        if (@batches) {
+            $orm->handle('resources')->where({resource_batch_id => {-in => \@batches}})->delete;
+            $orm->handle('resource_batch')->where({resource_batch_id => {-in => \@batches}})->delete;
         }
-    );
+
+        my @jobs = map { $_->field('job_key') } $run->follow_fk('jobs')->fields(['job_key'])->all;
+        if (@jobs) {
+            my $events = $orm->handle('events')->where({job_key => {-in => \@jobs}});
+
+            my @with_binary = map { $_->field('event_id') } $events->and({has_binary => 1})->fields(['event_id'])->all;
+            $orm->handle('binaries')->where({event_id => {-in => \@with_binary}})->delete if @with_binary;
+
+            $events->delete;
+            $orm->handle('job_fields')->where({job_key => {-in => \@jobs}})->delete;
+            $run->follow_fk('jobs')->delete;
+        }
+
+        $run->follow_fk('run_fields')->delete;
+        $run->follow_fk('sweeps')->delete;
+
+        # A row read before the transaction cannot be deleted in it, so the run is deleted by its id.
+        $orm->handle('runs')->where({run_id => $run->field('run_id')})->delete;
+        $orm->handle('log_files')->where({log_file_id => $log_file_id})->delete if $log_file_id;
+    });
 }
 
 1;

@@ -55,23 +55,21 @@ do_for_all_dbs {
     my $count = sub { $orm->handle($_[0])->where($_[1] // {})->count };
 
     subtest run_coverage => sub {
-        $processor->add_run_coverage(
-            {
-                files => {
-                    'lib/A.pm' => {
-                        'a' => {'t/a.t' => ['*'], 't/b.t' => [{subtest => 'x'}]},
-                        '*' => {'t/a.t' => ['*']},
-                    },
-                    'lib/B.pm' => {
-                        'b' => {'t/b.t' => ['*']},
-                    },
+        $processor->add_run_coverage({
+            files => {
+                'lib/A.pm' => {
+                    'a' => {'t/a.t' => ['*'], 't/b.t' => [{subtest => 'x'}]},
+                    '*' => {'t/a.t' => ['*']},
                 },
-                testmeta => {
-                    't/a.t' => {manager => 'Manager'},
-                    't/b.t' => {},
+                'lib/B.pm' => {
+                    'b' => {'t/b.t' => ['*']},
                 },
-            }
-        );
+            },
+            testmeta => {
+                't/a.t' => {manager => 'Manager'},
+                't/b.t' => {},
+            },
+        });
 
         is($count->('coverage'), 4, "Four rows");
         ok($orm->find(runs => $run_id)->field('has_coverage'), "The run knows it has coverage");
@@ -186,12 +184,10 @@ do_for_all_dbs {
         # Then the first 100 rows are replayed in one statement. The chunk of
         # the 51 after them fails, so those go in one at a time.
         my @warnings;
-        my $ran = $statements->(
-            sub {
-                local $SIG{__WARN__} = sub { push @warnings => $_[0] };
-                $processor->insert_bulk(events => [@rows[0 .. 118], $dup, @rows[119 .. 149]]);
-            }
-        );
+        my $ran = $statements->(sub {
+            local $SIG{__WARN__} = sub { push @warnings => $_[0] };
+            $processor->insert_bulk(events => [@rows[0 .. 118], $dup, @rows[119 .. 149]]);
+        });
 
         is($count->('events'), $before + 150, "Every row that was not a duplicate went in");
         is(scalar(@warnings),  1,             "One warning, the duplicate itself was skipped silently");

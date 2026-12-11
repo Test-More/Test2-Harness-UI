@@ -1,3 +1,4 @@
+# Test origin: human
 use Test2::V0;
 
 use Test2::Harness::UI::Util qw/parse_duration format_duration/;

@@ -2,7 +2,7 @@ package App::Yath::Command::recent;
 use strict;
 use warnings;
 
-our $VERSION = '0.000151';
+our $VERSION = '0.001000';
 
 use POSIX qw/strftime/;
 use Term::Table;

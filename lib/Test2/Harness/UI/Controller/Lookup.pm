@@ -2,7 +2,7 @@ package Test2::Harness::UI::Controller::Lookup;
 use strict;
 use warnings;
 
-our $VERSION = '0.000151';
+our $VERSION = '0.001000';
 
 use Test2::Harness::Util qw/looks_like_uuid/;
 use Test2::Harness::UI::UUID qw/uuid_lookup/;

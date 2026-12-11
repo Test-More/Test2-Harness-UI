@@ -9,7 +9,7 @@ use POSIX qw/ceil/;
 use List::Util qw/min max/;
 use DBIx::QuickORM::Value qw/sql/;
 
-our $VERSION = '0.000151';
+our $VERSION = '0.001000';
 
 use Object::HashBase qw{
     <config

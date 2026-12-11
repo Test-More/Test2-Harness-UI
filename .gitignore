@@ -26,4 +26,6 @@ demo/MooseC*
 demo/xxx
 
 # Agent working state
+/worktrees/
+/reviews/
 /PROSE_DECISIONS.md

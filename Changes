@@ -5,7 +5,7 @@
     - Config->orm() replaces Config->schema(). See the new Test2::Harness::UI::Manual::Upgrading guide.
     - MySQL and MariaDB connect through DBD::MariaDB only. Change dbi:mysql: DSNs to dbi:MariaDB:.
     - SQLite is supported, and MariaDB is a database choice of its own.
-    - Requires Perl 5.14, Test2::Harness 1.000183, DBIx::QuickORM, DBIx::QuickDB 0.000067, and UUID 0.35, and no longer DBIx::Class, Data::GUID, or the DateTime formatters.
+    - Requires Perl 5.14, Test2::Harness 1.000183, DBIx::QuickORM 0.000038, DBIx::QuickDB 0.000067, and UUID 0.35, and no longer DBIx::Class, Data::GUID, or the DateTime formatters.
     - share/schema/ holds postgresql.sql, mysql.sql, mariadb.sql, and sqlite.sql, generated from the ORM.
     - New databases store UUIDs in plain byte order and get version 7 ids, a users.role default, and room for 36-character API keys.
     - On older MySQL installs ids now show in plain byte order. The new legacy_uuid_lookup setting, on by default for MariaDB DSNs, still finds rows and API keys by the old ids.

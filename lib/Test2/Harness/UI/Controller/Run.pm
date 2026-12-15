@@ -39,10 +39,8 @@ sub handle {
     if (my $act = $route->{action}) {
         die error(401 => 'Login required') unless $user;
 
-        # Without RETURNING (MySQL), an updated row no longer holds the fields that the update changed, and TO_JSON()
-        # returns only the fields that a row holds, so load => 1 fetches them again.
         if ($act eq 'pin_toggle') {
-            $run->update({pinned => $run->raw_field('pinned') ? 0 : 1}, load => 1);
+            $run->update({pinned => $run->raw_field('pinned') ? 0 : 1});
         }
         elsif ($act eq 'parameters') {
             $res->content_type('application/json');
@@ -50,7 +48,7 @@ sub handle {
             return $res;
         }
         elsif ($act eq 'cancel') {
-            $run->update({status => 'canceled'}, load => 1);
+            $run->update({status => 'canceled'});
         }
         elsif ($act eq 'delete') {
             die error(400 => "Cannot delete a pinned run") if $run->raw_field('pinned');

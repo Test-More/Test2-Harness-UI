@@ -118,7 +118,7 @@ The SQL under F<share/schema/> is generated from these classes.
 
 Building a new database, or printing its SQL:
 
-    my $orm = Test2::Harness::UI::ORM->new(credentials => \%credentials, deploy => 1);
+    my $orm = Test2::Harness::UI::ORM->new(credentials => \%credentials, build_schema => 1);
 
     my $sql = Test2::Harness::UI::ORM->build_sql(dialect => 'postgresql', pretty => 1);
 

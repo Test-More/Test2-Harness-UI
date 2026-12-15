@@ -14,7 +14,7 @@ install_share dist => "share";
 
 my %WriteMakefileArgs = (
   "ABSTRACT" => "Web interface for viewing and inspecting yath test logs",
-  "AUTHOR" => "Chad Granum <exodist\@cpan.org>",
+  "AUTHOR" => "Chad Granum <exodist7\@gmail.com>",
   "CONFIGURE_REQUIRES" => {
     "ExtUtils::MakeMaker" => 0,
     "File::ShareDir::Install" => "0.06"
@@ -24,6 +24,7 @@ my %WriteMakefileArgs = (
     "scripts/yath-ui-backfill.pl",
     "scripts/yath-ui-dumper.pl",
     "scripts/yath-ui-importer.pl",
+    "scripts/yath-ui-index-check.pl",
     "scripts/yath-ui-loader.pl",
     "scripts/yath-ui-sweeper.pl"
   ],
@@ -36,7 +37,7 @@ my %WriteMakefileArgs = (
     "Crypt::Eksblowfish::Bcrypt" => 0,
     "DBI" => 0,
     "DBIx::QuickDB" => "0.000067",
-    "DBIx::QuickORM" => "0.000035",
+    "DBIx::QuickORM" => "0.000038",
     "DateTime" => 0,
     "DateTime::TimeZone" => 0,
     "Email::Sender::Simple" => 0,
@@ -53,6 +54,7 @@ my %WriteMakefileArgs = (
     "List::Util" => 0,
     "MIME::Base64" => 0,
     "Net::Domain" => 0,
+    "Object::HashBase" => "0.009",
     "Parallel::Runner" => 0,
     "Plack::App::Directory" => 0,
     "Plack::App::File" => 0,
@@ -62,7 +64,6 @@ my %WriteMakefileArgs = (
     "Router::Simple" => 0,
     "Scalar::Util" => 0,
     "Scope::Guard" => 0,
-    "Statistics::Basic" => 0,
     "Test2" => "1.302170",
     "Test2::API" => "1.302166",
     "Test2::Formatter::Test2::Composer" => 0,
@@ -73,7 +74,7 @@ my %WriteMakefileArgs = (
     "Test2::Tools::Subtest" => 0,
     "Test2::Util" => 0,
     "Test2::Util::Facets2Legacy" => 0,
-    "Test2::Util::UUID" => "0.002012",
+    "Test2::Util::UUID" => "0.003000",
     "Test2::V0" => "0.000126",
     "Test::More" => 0,
     "Text::Xslate" => 0,
@@ -88,7 +89,7 @@ my %WriteMakefileArgs = (
   "TEST_REQUIRES" => {
     "HTTP::Tiny::UNIX" => 0
   },
-  "VERSION" => "0.000151",
+  "VERSION" => "0.001000",
   "test" => {
     "TESTS" => "t/*.t t/integration/*.t"
   }
@@ -101,7 +102,7 @@ my %FallbackPrereqs = (
   "Crypt::Eksblowfish::Bcrypt" => 0,
   "DBI" => 0,
   "DBIx::QuickDB" => "0.000067",
-  "DBIx::QuickORM" => "0.000035",
+  "DBIx::QuickORM" => "0.000038",
   "DateTime" => 0,
   "DateTime::TimeZone" => 0,
   "Email::Sender::Simple" => 0,
@@ -119,6 +120,7 @@ my %FallbackPrereqs = (
   "List::Util" => 0,
   "MIME::Base64" => 0,
   "Net::Domain" => 0,
+  "Object::HashBase" => "0.009",
   "Parallel::Runner" => 0,
   "Plack::App::Directory" => 0,
   "Plack::App::File" => 0,
@@ -128,7 +130,6 @@ my %FallbackPrereqs = (
   "Router::Simple" => 0,
   "Scalar::Util" => 0,
   "Scope::Guard" => 0,
-  "Statistics::Basic" => 0,
   "Test2" => "1.302170",
   "Test2::API" => "1.302166",
   "Test2::Formatter::Test2::Composer" => 0,
@@ -139,7 +140,7 @@ my %FallbackPrereqs = (
   "Test2::Tools::Subtest" => 0,
   "Test2::Util" => 0,
   "Test2::Util::Facets2Legacy" => 0,
-  "Test2::Util::UUID" => "0.002012",
+  "Test2::Util::UUID" => "0.003000",
   "Test2::V0" => "0.000126",
   "Test::More" => 0,
   "Text::Xslate" => 0,

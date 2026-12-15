@@ -1,5 +1,7 @@
 {{$NEXT}}
 
+0.001000  2026-12-15 11:46:34-08:00 America/Los_Angeles
+
     - With --yathui-db-durations or --yathui-db-coverage, a run for a project that does not exist yet warns and gets no data, instead of dying.
     - The database layer moved from DBIx::Class to DBIx::QuickORM, defined in Test2::Harness::UI::ORM. Test2::Harness::UI::Schema is removed with no compatibility layer.
     - Config->orm() replaces Config->schema(). See the new Test2::Harness::UI::Manual::Upgrading guide.

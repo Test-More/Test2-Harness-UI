@@ -155,6 +155,7 @@ sub config_from_settings {
         dbi_pass => $db->pass // '',
 
         defined($db->legacy_uuid_lookup) ? (legacy_uuid_lookup => $db->legacy_uuid_lookup) : (),
+        defined($db->multi_statements)   ? (multi_statements   => $db->multi_statements)   : (),
     );
 }
 
